@@ -12,6 +12,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class DistributionTest {
     @Test
+    void declaredIconExistsInDistribution() throws Exception {
+        try (ZipFile jar = new ZipFile(System.getProperty("bedrockcracker.jar"))) {
+            var metadata = JsonParser.parseReader(new InputStreamReader(jar.getInputStream(jar.getEntry("fabric.mod.json")),
+                    StandardCharsets.UTF_8)).getAsJsonObject();
+            String icon = metadata.get("icon").getAsString();
+            assertNotNull(jar.getEntry(icon), "Missing declared icon: " + icon);
+        }
+    }
+
+    @Test
     void fabricDistributionIncludesJoclClassesAndNativeLibrary() throws Exception {
         try (ZipFile jar = new ZipFile(System.getProperty("bedrockcracker.jar"))) {
             var metadata = JsonParser.parseReader(new InputStreamReader(jar.getInputStream(jar.getEntry("fabric.mod.json")),
