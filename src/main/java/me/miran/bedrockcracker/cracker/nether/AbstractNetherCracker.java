@@ -82,20 +82,10 @@ abstract class AbstractNetherCracker {
 
 
     protected long[] getBounds(int y) {
-        double lowerBound = 0;
-        double upperBound = 1;
-
-        if (y > 5) {
-            y -= 122;
-            lowerBound = (5-y) /5d;
-        } else  {
-            upperBound = (5-y)/5d;
-        }
-
-        lowerBound *= MASK;
-        upperBound *= MASK;
-
-        return new long[]{(long) lowerBound, (long) upperBound};
+        long threshold = (long) Helper.getDesiredIntFromYHeight(y) << 24;
+        return BedrockType.getFromY(y).invert
+                ? new long[]{threshold, MASK + 1}
+                : new long[]{0, threshold};
     }
 
     protected List<Test> loadTests() {
@@ -111,9 +101,12 @@ abstract class AbstractNetherCracker {
             int z = pos.getZ();
 
             int lowerThan = Helper.getDesiredIntFromYHeight(y);
+            long[] bounds = getBounds(y);
 
-            tests.add(new Test(Mth.getSeed(x, y, z), x, y, z, lowerThan, getBounds(y)[0], getBounds(y)[1],
-                    Mth.getSeed(x, y, z) ^ MULTIPLY, MASK - getBounds(y)[1], MASK - getBounds(y)[1] + getBounds(y)[0]));
+            // Rotate the accepted half-open interval [lower, upper) to the top
+            // of the 48-bit ring, including the LCG's +11 before comparison.
+            tests.add(new Test(Mth.getSeed(x, y, z), x, y, z, lowerThan, bounds[0], bounds[1],
+                    Mth.getSeed(x, y, z) ^ MULTIPLY, ADD - bounds[1], MASK + 1 - bounds[1] + bounds[0]));
         }
 
         return tests;
