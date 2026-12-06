@@ -71,7 +71,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ls -la dist
+          notes="docs/releases/$GITHUB_REF_NAME.md"
+          if [ -f "$notes" ]; then
+            note_args=(--notes-file "$notes")
+          else
+            note_args=(--generate-notes)
+          fi
           gh release create "$GITHUB_REF_NAME" \
             --title "BedrockCracker $GITHUB_REF_NAME for Minecraft $MC_VERSIONS" \
-            --generate-notes \
+            "${note_args[@]}" \
             dist/BedrockCracker-mc*.jar
