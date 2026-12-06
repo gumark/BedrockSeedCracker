@@ -10,12 +10,16 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static me.miran.bedrockcracker.cracker.util.CheckedRandom.*;
+
 class DefaultNetherCracker extends AbstractNetherCracker{
 
     // each thread writes its progress to its own stride of this array so the
     // hot loop never touches a shared cache line (a shared atomic counter here
     // made the whole search several times slower)
     private static final int PROGRESS_STRIDE = 8;
+    private static final long ROOF_THRESHOLD = 225179984723968L;
+    private static final long ROOT_COMPARE = ROOF_THRESHOLD - 4095L * MULTIPLY;
 
     @Override
     protected @NotNull List<Long> getSeedCandidates(Test[] testArr) {
@@ -31,6 +35,7 @@ class DefaultNetherCracker extends AbstractNetherCracker{
         long[] progress = new long[threadCount * PROGRESS_STRIDE];
         Thread[] workers = new Thread[threadCount];
         AtomicReference<Throwable> failure = new AtomicReference<>();
+        long[] roofHashes = prepareRoofHashes(testArr);
 
         BedrockCracker.sendChatMessage("§7Using §dCPU §7cracker §8(" + threadCount + " threads, this can take a while)");
 
@@ -55,7 +60,8 @@ class DefaultNetherCracker extends AbstractNetherCracker{
                             progress[threadIndex * PROGRESS_STRIDE] = done;
                             if (Thread.currentThread().isInterrupted() || failure.get() != null) break;
                         }
-                        runChecks(testArr, i << 12, 12, results);
+                        if (roofHashes != null) runRoofChecks(testArr, roofHashes, i << 12, results);
+                        else runChecks(testArr, i << 12, 12, results);
                         done++;
                     }
                 } catch (Throwable e) {
@@ -105,6 +111,27 @@ class DefaultNetherCracker extends AbstractNetherCracker{
 
         if (failure.get() != null) throw new IllegalStateException("CPU seed search worker failed", failure.get());
         return results;
+    }
+
+    static long[] prepareRoofHashes(Test[] tests) {
+        if (tests.length == 0) return null;
+        long[] hashes = new long[tests.length];
+        for (int i = 0; i < tests.length; i++) {
+            Test test = tests[i];
+            if (test.y() != 123 || test.offset() != ADD || test.add() != ROOF_THRESHOLD) return null;
+            hashes[i] = test.hashXor() & (MASK ^ 4095L);
+        }
+        return hashes;
+    }
+
+    void runRoofChecks(Test[] tests, long[] hashes, long prefix, List<Long> results) {
+        // Almost every prefix is rejected here. Keep its invariant mask,
+        // interval and record-field lookups out of the billions-iteration loop.
+        for (long hash : hashes) {
+            if ((((prefix ^ hash) * MULTIPLY + ADD) & MASK) < ROOT_COMPARE) return;
+        }
+        runChecks(tests, prefix, 11, results);
+        runChecks(tests, prefix | 2048, 11, results);
     }
 
 

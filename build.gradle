@@ -55,6 +55,15 @@ tasks.register('benchmarkOverworld', JavaExec) {
     jvmArgs '-Xms512m', '-Xmx512m'
 }
 
+tasks.register('benchmarkNetherCpu', JavaExec) {
+    group = 'verification'
+    description = 'Compares bounded CPU Nether search regions (opt-in).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'me.miran.bedrockcracker.cracker.nether.NetherSearchBenchmark'
+    jvmArgs '-Xms512m', '-Xmx512m'
+}
+
 shadowJar {
     archiveClassifier.set("unmapped")
 
