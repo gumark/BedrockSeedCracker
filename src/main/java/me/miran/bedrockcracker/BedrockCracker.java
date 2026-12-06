@@ -72,14 +72,17 @@ public class BedrockCracker implements ModInitializer {
     }
 
     public static void sendChatMessage(Component message) {
-        if (Minecraft.getInstance().player == null) return;
+        Minecraft client = Minecraft.getInstance();
+        var player = client.player;
+        if (player == null) return;
 
         if (!settings.logProgress) return;
 
         String timestamp = "§8[" + LocalTime.now().format(TIME_FORMAT) + "]§r ";
 
-        Minecraft.getInstance().execute(() -> {
-            Minecraft.getInstance().player.sendSystemMessage(Component.literal(CHAT_PREFIX + timestamp).append(message));
+        client.execute(() -> {
+            if (client.player != player) return;
+            player.sendSystemMessage(Component.literal(CHAT_PREFIX + timestamp).append(message));
         });
     }
 
