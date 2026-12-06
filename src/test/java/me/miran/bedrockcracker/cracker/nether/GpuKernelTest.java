@@ -47,7 +47,6 @@ class GpuKernelTest {
     }
 
     private void verifyCases(List<KernelCase> cases) throws Exception {
-        CL.setExceptionsEnabled(true);
         cl_device_id device = findDevice();
         cl_context context = clCreateContext(null, 1, new cl_device_id[]{device}, null, null, null);
         cl_command_queue queue = null;
@@ -117,6 +116,7 @@ class GpuKernelTest {
     private static cl_device_id findDevice() {
         int[] count = new int[1];
         try {
+            CL.setExceptionsEnabled(true);
             clGetPlatformIDs(0, null, count);
         } catch (CLException | LinkageError e) {
             assumeTrue(false, "OpenCL runtime unavailable: " + e);

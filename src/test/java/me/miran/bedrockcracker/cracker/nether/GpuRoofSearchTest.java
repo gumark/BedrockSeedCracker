@@ -67,9 +67,9 @@ class GpuRoofSearchTest {
         final cl_kernel kernel;
 
         GpuFixture() throws Exception {
-            CL.setExceptionsEnabled(true);
             cl_device_id device = null;
             try {
+                CL.setExceptionsEnabled(true);
                 device = RoofGpuBenchmark.findGpu();
             } catch (CLException | LinkageError failure) {
                 assumeTrue(false, "OpenCL GPU unavailable: " + failure);
