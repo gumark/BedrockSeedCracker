@@ -37,11 +37,11 @@ public class Helper {
     public static int getDesiredIntFromYHeight(int y) {
         BedrockType bedrockType = BedrockType.getFromY(y);
 
-        if (bedrockType.invert) {
-            return (int) ((1- Mth.map(y,bedrockType.endY-1,bedrockType.startY-1,1,0))*(1<<24));
-        }
-
-        return (int) (Mth.map(y,bedrockType.startY,bedrockType.endY,1,0)*(1<<24));
+        int startY = bedrockType.invert ? bedrockType.startY - 1 : bedrockType.startY;
+        int endY = bedrockType.invert ? bedrockType.endY - 1 : bedrockType.endY;
+        // Minecraft compares a 24-bit float against a double probability. The
+        // first rejected integer is ceil(probability * 2^24), including roofs.
+        return (int) Math.ceil(Mth.map(y, startY, endY, 1.0, 0.0) * (1 << 24));
     }
 
 
