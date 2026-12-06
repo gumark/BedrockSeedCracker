@@ -56,3 +56,77 @@ The per-search tradeoff is one small `long[]` (20 hashes for the usual search).
 suffixes for 32 prefix/sample combinations, including zero, the sign-bit
 boundary of the 48-bit domain, the maximum prefix, and seeded surviving
 prefixes. Existing generic interval, interruption, and failure tests also pass.
+
+## GPU root specialization
+
+The OpenCL kernel now checks the common root with constant masks/bounds
+before entering the variable-depth traversal. A surviving root starts at
+its first child and keeps its second child pending. The same unrolled
+predicate checks all 20 constraints in both stages; the accepted seed space,
+suffix depth, capacity guard, and grid-stride coverage are unchanged.
+
+Run the paired benchmark with an OpenCL GPU:
+
+```powershell
+.\gradlew.bat benchmarkNetherGpu --offline --console=plain --max-workers=2
+```
+
+This benchmark explicitly selects a GPU, rather than permitting an OpenCL CPU
+device. It compares the production kernel with the previous kernel retained
+in `src/test/resources/nether-reference.cl`. That reference is not shipped
+inside the mod. Both kernels receive the same 20 actual roof-coordinate
+hashes, fixed low-bit partition, and output capacity.
+
+Each dispatch searches **67,108,864 prefixes**, with the production global
+work size of **1,048,576**, so each work item grid-strides over 64 prefixes.
+Only `ID_LIMIT` is reduced from production (`2^30` to `2^26`). Three warmup
+pairs precede nine measurement pairs, alternating the first kernel each
+pair. Times use OpenCL event profiling of device execution, not Gradle build
+time, compilation, or buffer transfers.
+
+Device: **Intel UHD Graphics**, OpenCL driver **27.20.100.9664**.
+
+| Batch | Previous kernel ms | Specialized-root ms |
+| --- | ---: | ---: |
+| 1 | 60.799 | 46.831 |
+| 2 | 60.659 | 46.715 |
+| 3 | 61.612 | 46.707 |
+| 4 | 59.331 | 46.706 |
+| 5 | 61.386 | 46.707 |
+| 6 | 59.149 | 46.860 |
+| 7 | 59.034 | 46.701 |
+| 8 | 59.072 | 46.504 |
+| 9 | 60.785 | 46.591 |
+| Median | **60.659** | **46.707** |
+
+This is **23.0% less GPU execution time**, or about **29.9% higher throughput**
+for this workload. Both kernels returned the same **259 candidates** in every
+pair, including the known seed used to generate the constraints. A preliminary
+smaller dispatch also improved the median (6.465 to 4.326 ms), but showed
+larger relative timing variation; the longer dispatch above is the reported
+comparison.
+
+`GpuKernelTest` additionally compares the production kernel directly with
+all 4,096 suffixes at threshold/wraparound cases and at four distinct
+20-sample datasets spanning the 48-bit seed space. These tests exercise
+surviving trees, both root children, and candidate output.
+
+The tradeoff is specialization of the root's code alongside the generic
+variable-depth code, which may compile differently on other drivers. Only
+the local Intel GPU was measured; AMD/NVIDIA performance is unverified.
+
+## Verification and scope
+
+Both optimizations passed `test check build` with **23 test invocations**,
+zero failures, and zero skips on this machine. No thread-count increase,
+weaker sample filtering, candidate cap, or reduced production search space
+was used to obtain these gains. The benchmarks are opt-in and do not extend
+normal build/test time.
+
+These are separate measurements of CPU and GPU search work; their gains
+must not be added or multiplied into an end-to-end speedup. Full interactive
+Minecraft cracking and an exhaustive 48-bit run were not timed. GPU
+initialization/device-selection/fallback behavior is unchanged by these
+search-loop optimizations, including the previously reported sticky fallback
+after initialization failure. Existing Gradle deprecation/native-access and
+test-fixture `Unsafe` warnings remain.

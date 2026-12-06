@@ -64,6 +64,15 @@ tasks.register('benchmarkNetherCpu', JavaExec) {
     jvmArgs '-Xms512m', '-Xmx512m'
 }
 
+tasks.register('benchmarkNetherGpu', JavaExec) {
+    group = 'verification'
+    description = 'Compares bounded OpenCL GPU searches using device profiling (opt-in).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'me.miran.bedrockcracker.cracker.nether.GpuSearchBenchmark'
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+
 shadowJar {
     archiveClassifier.set("unmapped")
 

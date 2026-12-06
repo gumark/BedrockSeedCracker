@@ -3,6 +3,29 @@
 #define MASK 281474976710655UL
 #define ID_LIMIT (1L << 30)
 
+static inline int passes(__constant const long* tests, long upperBits, long hashMask, long compare) {
+    return ((((upperBits ^ (tests[0] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[1] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[2] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[3] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[4] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[5] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[6] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[7] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[8] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[9] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[10] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[11] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[12] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[13] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[14] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[15] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[16] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[17] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[18] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
+            (((upperBits ^ (tests[19] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare);
+}
+
 // Each work item walks many seeds in a grid-stride loop (far fewer work items
 // -> far less scheduling overhead), and the depth-first search over the 12
 // unknown bits uses only scalar registers: the "stack" is encoded as the
@@ -15,9 +38,13 @@ __kernel void crack(__global const long* lowBitsPointer, __constant const long* 
     for (long id = (long) get_global_id(0); id < ID_LIMIT; id += (long) get_global_size(0)) {
         const long base = (id << 6 | lowBits) << 12;
 
+        // The common rejection path has constant masks and bounds. Keep it
+        // separate from the rarely-entered variable-depth traversal.
+        if (!passes(tests, base, MASK ^ 4095L, 225179984723968L - 4095L * MULTIPLY)) continue;
+
         long path = 0;   // bits of the 12-bit suffix fixed so far, in their final positions
-        int pending = 0; // bit d set -> the second branch of the node at depth d is unexplored
-        int depth = 0;   // how many suffix bits are fixed (0..12)
+        int pending = 1; // root's second child remains unexplored
+        int depth = 1;   // root passed; descend directly into its first child
 
         while (1) {
             const long upperBits = base | path;
@@ -29,27 +56,7 @@ __kernel void crack(__global const long* lowBitsPointer, __constant const long* 
             // ceil(0.8 * 2^24) << 24: exact nextFloat threshold at roof Y=123.
             const long compare = 225179984723968L - sub;
 
-            // ultimate loop unrolling in action
-            if ((((upperBits ^ (tests[0] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[1] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[2] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[3] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[4] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[5] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[6] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[7] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[8] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[9] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[10] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[11] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[12] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[13] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[14] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[15] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[16] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[17] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[18] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare &&
-                (((upperBits ^ (tests[19] & hashMask)) * MULTIPLY + ADD) & MASK) >= compare) {
+            if (passes(tests, upperBits, hashMask, compare)) {
 
                 if (unknownBits == 0) {
                     // the counter keeps going past the limit so the host can detect overflow,
