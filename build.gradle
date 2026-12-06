@@ -73,6 +73,33 @@ tasks.register('benchmarkNetherGpu', JavaExec) {
     jvmArgs '--enable-native-access=ALL-UNNAMED'
 }
 
+tasks.register('benchmarkRoofBitsets', JavaExec) {
+    group = 'verification'
+    description = 'Compares bit-parallel and scalar CPU roof searches (opt-in).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'me.miran.bedrockcracker.cracker.nether.RoofBitsetBenchmark'
+    jvmArgs '-Xms512m', '-Xmx512m'
+}
+
+tasks.register('benchmarkRoofGpu', JavaExec) {
+    group = 'verification'
+    description = 'Compares GPU DFS with bitsets and exact CPU verification (opt-in).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'me.miran.bedrockcracker.cracker.nether.RoofGpuBenchmark'
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+
+tasks.register('benchmarkFullNether', JavaExec) {
+    group = 'verification'
+    description = 'Exhaustively compares 48-bit CPU and GPU candidate searches (opt-in; slow).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'me.miran.bedrockcracker.cracker.nether.FullNetherBenchmark'
+    jvmArgs '--enable-native-access=ALL-UNNAMED', '-Xms512m', '-Xmx512m'
+}
+
 shadowJar {
     archiveClassifier.set("unmapped")
 

@@ -12,6 +12,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class DistributionTest {
     @Test
+    void distributionIncludesBothCrackingKernelsButNoBenchmarkResources() throws Exception {
+        try (ZipFile jar = new ZipFile(System.getProperty("bedrockcracker.jar"))) {
+            assertNotNull(jar.getEntry("assets/bedrockcracker/cracking.cl"));
+            assertNotNull(jar.getEntry("assets/bedrockcracker/roof-filter.cl"));
+            assertNull(jar.getEntry("nether-reference.cl"));
+            assertNull(jar.getEntry("me/miran/bedrockcracker/cracker/nether/FullNetherBenchmark.class"));
+        }
+    }
+
+    @Test
     void declaredIconExistsInDistribution() throws Exception {
         try (ZipFile jar = new ZipFile(System.getProperty("bedrockcracker.jar"))) {
             var metadata = JsonParser.parseReader(new InputStreamReader(jar.getInputStream(jar.getEntry("fabric.mod.json")),

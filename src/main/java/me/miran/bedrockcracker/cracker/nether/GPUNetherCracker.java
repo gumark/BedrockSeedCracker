@@ -23,6 +23,7 @@ class GPUNetherCracker extends AbstractNetherCracker implements AutoCloseable {
     private static boolean available;
 
     private static cl_kernel kernel;
+    private static cl_kernel roofKernel;
     private static cl_command_queue queue;
     private static cl_context context;
 
@@ -40,17 +41,19 @@ class GPUNetherCracker extends AbstractNetherCracker implements AutoCloseable {
 
         context = clCreateContext(null, 1, devices, null, null, null);
 
-        String source = readCrackerSource();
+        String source = readCrackerSource("cracking.cl") + "\n" + readCrackerSource("roof-filter.cl");
         cl_program program = clCreateProgramWithSource(context, 1, new String[]{source}, null, null);
         clBuildProgram(program, 0, null, null, null, null);
 
         kernel = clCreateKernel(program, "crack", null);
+        roofKernel = clCreateKernel(program, "filter_roots", null);
+        clReleaseProgram(program);
         queue = clCreateCommandQueueWithProperties(context, device, null, null);
     }
 
-    private static String readCrackerSource() throws IOException {
+    private static String readCrackerSource(String filename) throws IOException {
         ResourceManager resourceManager = Minecraft.getInstance().getResourceManager();
-        Identifier sourceId = Identifier.fromNamespaceAndPath("bedrockcracker", "cracking.cl");
+        Identifier sourceId = Identifier.fromNamespaceAndPath("bedrockcracker", filename);
 
         Resource resource = resourceManager.getResourceOrThrow(sourceId);
 
@@ -84,6 +87,8 @@ class GPUNetherCracker extends AbstractNetherCracker implements AutoCloseable {
 
     @Override
     protected @NotNull List<Long> getSeedCandidates(Test[] testArr) {
+        RoofBitsetFilter filter = testArr.length == 20 ? RoofBitsetFilter.prepare(testArr) : null;
+        if (filter != null) return getFilteredCandidates(testArr, filter);
         final long[] tests = new long[20];
         for (int j = 0; j < testArr.length; j++) {
             Test test = testArr[j];
@@ -108,6 +113,24 @@ class GPUNetherCracker extends AbstractNetherCracker implements AutoCloseable {
                     + elapsed + "s elapsed, ~" + eta + "s left)");
         }
 
+        return output;
+    }
+
+    private List<Long> getFilteredCandidates(Test[] tests, RoofBitsetFilter filter) {
+        List<Long> output = new ArrayList<>();
+        int batches = 64;
+        long batchSize = 1L << 30;
+        long startTime = System.currentTimeMillis();
+        BedrockCracker.sendChatMessage("§7Using §dGPU §7cracker §8(" + batches + " bitset batches)");
+        try (var search = new GpuRoofSearch(context, queue, roofKernel, tests, filter, 16384)) {
+            for (int i = 0; i < batches; i++) {
+                output.addAll(search.searchBatch(i * batchSize, (i + 1) * batchSize));
+                long elapsed = (System.currentTimeMillis() - startTime) / 1000;
+                long eta = elapsed * (batches - i - 1) / (i + 1);
+                BedrockCracker.sendChatMessage("§7Batch §f" + (i + 1) + "/" + batches + " §7done §8("
+                        + output.size() + " candidate(s), " + elapsed + "s elapsed, ~" + eta + "s left)");
+            }
+        }
         return output;
     }
 
@@ -172,6 +195,7 @@ class GPUNetherCracker extends AbstractNetherCracker implements AutoCloseable {
 
     @Override
     public void close() {
+        clReleaseKernel(roofKernel);
         clReleaseKernel(kernel);
         clReleaseCommandQueue(queue);
         clReleaseContext(context);

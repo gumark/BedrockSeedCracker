@@ -1,5 +1,9 @@
 # Nether search optimization measurements
 
+These measurements describe the earlier root-loop optimizations. The newer
+bit-parallel CPU/GPU search and its measurements are documented in
+[BITSET_PERFORMANCE.md](BITSET_PERFORMANCE.md).
+
 Baseline production code: `6d5d8b6`. Measured locally on December 5, 2026,
 with JDK 25.0.4.1 on Windows 10, Intel Core i3-1005G1 (4 logical processors).
 

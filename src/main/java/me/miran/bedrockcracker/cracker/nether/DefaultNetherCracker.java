@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongConsumer;
 
 import static me.miran.bedrockcracker.cracker.util.CheckedRandom.*;
 
@@ -29,7 +31,9 @@ class DefaultNetherCracker extends AbstractNetherCracker{
 
 
         long limit = 1L<<36;
-        long chunkSize = limit / threadCount;
+        RoofBitsetFilter bitsets = RoofBitsetFilter.prepare(testArr);
+        long unitSize = bitsets == null ? 1 : RoofBitsetFilter.GROUP_SIZE;
+        long chunkSize = (limit / unitSize / threadCount) * unitSize;
 
         CountDownLatch latch = new CountDownLatch(threadCount);
         long[] progress = new long[threadCount * PROGRESS_STRIDE];
@@ -53,21 +57,13 @@ class DefaultNetherCracker extends AbstractNetherCracker{
             }
 
             workers[t] = new Thread(() -> {
-                long done = 0;
                 try {
-                    for (long i = start; i < end; i++) {
-                        if ((done & 4095) == 0) {
-                            progress[threadIndex * PROGRESS_STRIDE] = done;
-                            if (Thread.currentThread().isInterrupted() || failure.get() != null) break;
-                        }
-                        if (roofHashes != null) runRoofChecks(testArr, roofHashes, i << 12, results);
-                        else runChecks(testArr, i << 12, 12, results);
-                        done++;
-                    }
+                    searchRange(testArr, roofHashes, bitsets, start, end, results,
+                            done -> progress[threadIndex * PROGRESS_STRIDE] = done,
+                            () -> Thread.currentThread().isInterrupted() || failure.get() != null);
                 } catch (Throwable e) {
                     failure.compareAndSet(null, e);
                 } finally {
-                    progress[threadIndex * PROGRESS_STRIDE] = done;
                     latch.countDown();
                 }
             }, "BedrockCracker-CPU-" + t);
@@ -111,6 +107,29 @@ class DefaultNetherCracker extends AbstractNetherCracker{
 
         if (failure.get() != null) throw new IllegalStateException("CPU seed search worker failed", failure.get());
         return results;
+    }
+
+    void searchRange(Test[] tests, long[] roofHashes, RoofBitsetFilter bitsets,
+                     long start, long end, List<Long> results,
+                     LongConsumer progress, BooleanSupplier cancelled) {
+        if (bitsets != null) {
+            bitsets.search(start, end, this, results, progress, cancelled);
+            return;
+        }
+        long done = 0;
+        try {
+            for (long i = start; i < end; i++) {
+                if ((done & 4095) == 0) {
+                    progress.accept(done);
+                    if (cancelled.getAsBoolean()) return;
+                }
+                if (roofHashes != null) runRoofChecks(tests, roofHashes, i << 12, results);
+                else runChecks(tests, i << 12, 12, results);
+                done++;
+            }
+        } finally {
+            progress.accept(done);
+        }
     }
 
     static long[] prepareRoofHashes(Test[] tests) {

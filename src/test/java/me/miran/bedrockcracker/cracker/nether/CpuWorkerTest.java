@@ -1,7 +1,8 @@
 package me.miran.bedrockcracker.cracker.nether;
 
 import me.miran.bedrockcracker.ClientFixture;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 import java.util.Set;
@@ -14,8 +15,9 @@ import java.util.concurrent.locks.LockSupport;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CpuWorkerTest {
-    @Test
-    void workerExceptionFinishesCoordinatorAndSurfacesCause() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void workerExceptionFinishesCoordinatorAndSurfacesCause(boolean bitsets) throws Exception {
         try (ClientFixture ignored = new ClientFixture()) {
             IllegalStateException expected = new IllegalStateException("forced worker failure");
             DefaultNetherCracker cracker = new DefaultNetherCracker() {
@@ -25,7 +27,7 @@ class CpuWorkerTest {
                 }
             };
             AtomicReference<Throwable> error = new AtomicReference<>();
-            Thread coordinator = start(cracker, error);
+            Thread coordinator = start(cracker, error, bitsets);
             try {
                 coordinator.join(2_000);
                 assertFalse(coordinator.isAlive(), "Coordinator remained blocked after its workers failed");
@@ -38,8 +40,9 @@ class CpuWorkerTest {
         }
     }
 
-    @Test
-    void interruptingCoordinatorStopsEverySearchWorker() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void interruptingCoordinatorStopsEverySearchWorker(boolean bitsets) throws Exception {
         try (ClientFixture ignored = new ClientFixture()) {
             Set<Thread> workers = ConcurrentHashMap.newKeySet();
             CountDownLatch started = new CountDownLatch(1);
@@ -53,7 +56,7 @@ class CpuWorkerTest {
                 }
             };
             AtomicReference<Throwable> error = new AtomicReference<>();
-            Thread coordinator = start(cracker, error);
+            Thread coordinator = start(cracker, error, bitsets);
             try {
                 assertTrue(started.await(2, TimeUnit.SECONDS), "No worker started");
                 coordinator.interrupt();
@@ -71,10 +74,11 @@ class CpuWorkerTest {
         }
     }
 
-    private static Thread start(DefaultNetherCracker cracker, AtomicReference<Throwable> error) {
+    private static Thread start(DefaultNetherCracker cracker, AtomicReference<Throwable> error, boolean bitsets) {
+        var tests = bitsets ? NetherSearchBenchmark.roofTests(0) : new AbstractNetherCracker.Test[0];
         Thread coordinator = new Thread(() -> {
             try {
-                cracker.getSeedCandidates(new AbstractNetherCracker.Test[0]);
+                cracker.getSeedCandidates(tests);
             } catch (Throwable e) {
                 error.set(e);
             }
