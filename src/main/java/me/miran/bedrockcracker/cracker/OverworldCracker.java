@@ -6,12 +6,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.PositionalRandomFactory;
+import net.minecraft.world.level.levelgen.RandomSupport;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 
 import java.util.List;
 
 public class OverworldCracker {
-
+    private static final RandomSupport.Seed128bit FLOOR_RULE_SEED =
+            RandomSupport.seedFromHashOf(BedrockType.FLOOR_OVERWORLD.name);
 
     // brute forces the top bits of the world seed from the structure seed
     // it is mimicking the bedrock pattern spawning in overworld and checking against previously cached blocks
@@ -24,9 +26,11 @@ public class OverworldCracker {
             long seed = i<<48 | structureSeed;
 
             XoroshiroRandomSource xoroshiro128PlusPlusRandom = new XoroshiroRandomSource(seed);
-            PositionalRandomFactory splitter = xoroshiro128PlusPlusRandom.forkPositional();
-
-            PositionalRandomFactory bedrockSplitter = splitter.fromHashOf(bedrockType.name).forkPositional();
+            // forkPositional() consumes two longs; fromHashOf() XORs them with
+            // the rule hash. Cache that invariant hash across all 65,536 seeds.
+            var ruleSeed = FLOOR_RULE_SEED.xor(xoroshiro128PlusPlusRandom.nextLong(),
+                    xoroshiro128PlusPlusRandom.nextLong());
+            PositionalRandomFactory bedrockSplitter = new XoroshiroRandomSource(ruleSeed).forkPositional();
 
             for (BlockPos pos : list) {
                 int x = pos.getX();

@@ -46,6 +46,15 @@ test {
     }
 }
 
+tasks.register('benchmarkOverworld', JavaExec) {
+    group = 'verification'
+    description = 'Measures a complete 65,536-candidate overworld search (opt-in).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'me.miran.bedrockcracker.cracker.OverworldBenchmark'
+    jvmArgs '-Xms512m', '-Xmx512m'
+}
+
 shadowJar {
     archiveClassifier.set("unmapped")
 
