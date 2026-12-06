@@ -8,6 +8,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 class DefaultNetherCracker extends AbstractNetherCracker{
 
@@ -28,6 +29,8 @@ class DefaultNetherCracker extends AbstractNetherCracker{
 
         CountDownLatch latch = new CountDownLatch(threadCount);
         long[] progress = new long[threadCount * PROGRESS_STRIDE];
+        Thread[] workers = new Thread[threadCount];
+        AtomicReference<Throwable> failure = new AtomicReference<>();
 
         BedrockCracker.sendChatMessage("§7Using §dCPU §7cracker §8(" + threadCount + " threads, this can take a while)");
 
@@ -44,21 +47,25 @@ class DefaultNetherCracker extends AbstractNetherCracker{
                 end = (t + 1) * chunkSize;
             }
 
-            new Thread(() -> {
+            workers[t] = new Thread(() -> {
                 long done = 0;
-
-                for (long i = start; i < end; i++) {
-                    runChecks(testArr, i << 12, 12, results);
-                    done++;
-
-                    if ((done & 4095) == 0) {
-                        progress[threadIndex * PROGRESS_STRIDE] = done;
+                try {
+                    for (long i = start; i < end; i++) {
+                        if ((done & 4095) == 0) {
+                            progress[threadIndex * PROGRESS_STRIDE] = done;
+                            if (Thread.currentThread().isInterrupted() || failure.get() != null) break;
+                        }
+                        runChecks(testArr, i << 12, 12, results);
+                        done++;
                     }
+                } catch (Throwable e) {
+                    failure.compareAndSet(null, e);
+                } finally {
+                    progress[threadIndex * PROGRESS_STRIDE] = done;
+                    latch.countDown();
                 }
-
-                progress[threadIndex * PROGRESS_STRIDE] = done;
-                latch.countDown();
-            }).start();
+            }, "BedrockCracker-CPU-" + t);
+            workers[t].start();
 
         }
 
@@ -77,10 +84,26 @@ class DefaultNetherCracker extends AbstractNetherCracker{
                         + results.size() + " candidate(s), " + elapsed + "s elapsed"
                         + (eta >= 0 ? ", ~" + eta + "s left" : "") + ")");
             }
+            for (Thread worker : workers) worker.join();
         } catch (InterruptedException e) {
-            throw new RuntimeException(e);
+            for (Thread worker : workers) worker.interrupt();
+            // Do not return while abandoned workers still use the search data.
+            for (Thread worker : workers) {
+                boolean joined = false;
+                while (!joined) {
+                    try {
+                        worker.join();
+                        joined = true;
+                    } catch (InterruptedException ignored) {
+                        // Restore the coordinator's interrupt after all workers stop.
+                    }
+                }
+            }
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("CPU seed search interrupted", e);
         }
 
+        if (failure.get() != null) throw new IllegalStateException("CPU seed search worker failed", failure.get());
         return results;
     }
 
