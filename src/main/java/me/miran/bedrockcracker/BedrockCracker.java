@@ -21,6 +21,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class BedrockCracker implements ModInitializer {
 
@@ -32,6 +33,7 @@ public class BedrockCracker implements ModInitializer {
     private static final List<BedrockCrackerController> controllers = new ArrayList<>();
 
     private static final BedrockCrackerSettings settings = new BedrockCrackerSettings();
+    private static final AtomicBoolean cracking = new AtomicBoolean();
 
 
     @Override
@@ -87,6 +89,15 @@ public class BedrockCracker implements ModInitializer {
     }
 
     public static void crackWorldSeed() {
+        if (!cracking.compareAndSet(false, true)) return;
+        try {
+            crackWorldSeedInternal();
+        } finally {
+            cracking.set(false);
+        }
+    }
+
+    private static void crackWorldSeedInternal() {
         if (!BedrockCollector.isCollected()) {
             sendChatMessage("§cYou dont have enough bedrock info!");
             sendChatMessage("§6Make sure you visited both the overworld and the nether");
@@ -106,7 +117,7 @@ public class BedrockCracker implements ModInitializer {
 
             if (NetherCracker.fallback()) {
                 sendChatMessage("§6Tried to fallback to another cracker, retrying...");
-                crackWorldSeed();
+                crackWorldSeedInternal();
             }
             return;
         }
