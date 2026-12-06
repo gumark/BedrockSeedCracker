@@ -30,13 +30,15 @@ dependencies {
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
     // https://mvnrepository.com/artifact/org.jocl/jocl
-    shadow(implementation("org.jocl:jocl:2.0.5"))
+    include(shadow(implementation("org.jocl:jocl:2.0.5")))
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
 }
 
 test {
+    dependsOn jar
+    systemProperty 'bedrockcracker.jar', tasks.jar.archiveFile.get().asFile.absolutePath
     useJUnitPlatform()
     testLogging {
         events 'passed', 'skipped', 'failed'
