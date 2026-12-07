@@ -87,8 +87,10 @@ final class GpuRoofSearch implements AutoCloseable {
             clSetKernelArg(kernel, 4, Sizeof.cl_int, Pointer.to(new int[]{capacity}));
             clSetKernelArg(kernel, 5, Sizeof.cl_ulong, Pointer.to(new long[]{start}));
             clSetKernelArg(kernel, 6, Sizeof.cl_ulong, Pointer.to(new long[]{end}));
+            // One workgroup per 4096-prefix group (64 words), so the kernel can
+            // share each group's 20 bucket offsets through local memory.
             clEnqueueNDRangeKernel(queue, kernel, 1, null,
-                    new long[]{Math.min(1L << 20, (end - start) >>> 6)}, null, 0, null, null);
+                    new long[]{((end - start) >>> 12) << 6}, new long[]{64}, 0, null, null);
             clFinish(queue);
             int size = count.read(queue)[0];
             if (size < 0) throw new IllegalStateException("GPU root count overflow");

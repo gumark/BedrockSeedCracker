@@ -4,6 +4,10 @@ These measurements describe the earlier root-loop optimizations. The newer
 bit-parallel CPU/GPU search and its measurements are documented in
 [BITSET_PERFORMANCE.md](BITSET_PERFORMANCE.md).
 
+The later [cleanup](CLEANUP.md) keeps the DFS kernels under test resources
+for these comparisons. The distributed mod now contains only the bitset
+kernel; the measurements below describe the original implementations.
+
 Baseline production code: `6d5d8b6`. Measured locally on December 5, 2026,
 with JDK 25.0.4.1 on Windows 10, Intel Core i3-1005G1 (4 logical processors).
 
@@ -118,6 +122,35 @@ surviving trees, both root children, and candidate output.
 The tradeoff is specialization of the root's code alongside the generic
 variable-depth code, which may compile differently on other drivers. Only
 the local Intel GPU was measured; AMD/NVIDIA performance is unverified.
+
+## GPU group-shared bucket offsets
+
+The bitset kernel recomputed the 20 phase bucket offsets for every 64-prefix
+word, although they depend only on the 4096-prefix group. The kernel now runs
+one workgroup per group (64 work items, explicit local size 64): column 0
+computes the 20 offsets once into local memory and the workgroup shares them
+after a barrier. The table intersections, conservative masks, and exact host
+verification are unchanged.
+
+Measured with `benchmarkRoofGpu` on the same 2^27-prefix domain and 20
+constraints (Intel UHD Graphics): **2,841 conservative survivors and 45
+candidates before and after, identical in every sample**.
+
+| Variant | Device ms | Wall ms |
+| --- | ---: | ---: |
+| Previous per-word offsets | 3.886 | 5.964 |
+| Group-shared offsets | **2.755** | **4.404** |
+
+That is **29.1% less device time** (about 1.41x) and 26.2% less elapsed time
+for this bounded comparison. A prototype over 2^30 prefixes measured 29.865 to
+21.884 ms (26.7% less device time). `GpuRoofSearchTest` passes across four
+seeds and three domains per seed, consecutive batches, and the
+capacity-overflow retry path.
+
+Staging the table rows themselves in local memory was also prototyped and
+measured about 2x slower at both 2^27 and 2^30, so it was not adopted. The
+kernel now requires the matching launch shape (global size `groups * 64`, local
+size 64); only the local Intel GPU was measured.
 
 ## Verification and scope
 
