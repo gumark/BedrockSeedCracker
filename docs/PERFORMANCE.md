@@ -84,3 +84,87 @@ are intended to catch changes to that contract on game upgrades. Only the
 configured Minecraft 26.3 dependency was tested locally. No performance claim
 is made for other game versions, GPU devices, the full Nether search, or total
 time to crack a world seed.
+
+# 2026-12-06: inlined positional RNG and parallel upper-seed search
+
+This section supersedes the measurement above; it was produced after the
+`OverworldCracker` hot loop was rewritten.
+
+## Change
+
+- Per-sample `Mth.getSeed(x, y, z)` and `Mth.map(y, ...)` are computed once per
+  search into `long[]` and `double[]` instead of once per seed and sample.
+- The positional fork (`RandomSupport.upgradeSeedTo128bit` -> `Xoroshiro128PlusPlus`
+  -> `nextLong` twice) and the per-sample `nextFloat()` are inlined with the
+  exact constants and operations from Minecraft 26.3, removing the `RandomSource`
+  allocation for every seed/sample pair.
+- The 65,536 upper-seed candidates are split into 256 contiguous chunks that are
+  searched with a parallel stream (`ForkJoinPool` common pool), then merged in
+  ascending seed order. `addOverworldSeedToList` still appends to the caller's
+  list and returns nothing.
+
+The original algorithm remains in `OverworldBenchmark.referenceSearch` for
+paired measurements.
+
+## Reproduce
+
+Run with JDK 25 from the repository root:
+
+```powershell
+.\gradlew.bat benchmarkOverworld --console=plain "-Porg.gradle.java.installations.paths=$env:USERPROFILE\.gradle\jdks\jdk-25.0.4.1+1"
+```
+
+Environment: Windows 10 amd64; Intel Core i3-1005G1 (2 cores, 4 logical
+processors); JDK 25.0.4.1; Minecraft 26.3. Workload, warmup, sample count,
+timing source, and allocation source are the same as the earlier section: four
+complete searches per batch, five warmup batches, nine measured batches per
+path, alternating path order, `System.nanoTime()` for time and
+`com.sun.management.ThreadMXBean` for allocation on the calling thread.
+
+## Results
+
+Three benchmark processes on the same machine gave:
+
+| Run | Reference ms/search | Optimized ms/search | Optimized bytes/search |
+| --- | ---: | ---: | ---: |
+| 1 | 16.940 | 1.247 | 17,460 |
+| 2 | 15.358 | 0.656 | 18,200 |
+| 3 | 17.793 | 0.956 | 18,264 |
+
+Before this change the same benchmark measured the optimized path at
+**3.401 ms/search** and **19,957,800 bytes/search** (reference 16.183 ms). The
+middle optimized run above is **0.956 ms/search**, about **3.6x faster** than
+that baseline, and allocation fell to roughly **18 KB/search** (over 1000x
+less). Run-to-run variance is significant on this shared laptop, so the table
+is reported instead of a single figure.
+
+A serial variant (one chunk) measured 1.384 ms/search in a separate run, so the
+parallel split is a modest improvement on this 4-thread machine; the large gain
+comes from hoisting the sample work and removing the per-sample allocations.
+
+## Sample-order sorting
+
+The seed loop stops at the first failing sample, so samples are now stably
+sorted by ascending pass probability before the loop: the most selective
+sample is checked first. The sort is an in-place insertion sort over the two
+precomputed arrays and is O(n) when probabilities are equal.
+
+`OverworldTestData` installs **512 samples, all at Y=-60**. `Mth.map(-60, -64,
+-59, 1.0, 0.0)` is 0.2 for every one of them, so the sort leaves the order
+unchanged and cannot reduce the number of checks in this benchmark. Three
+runs after the change measured optimized medians of **0.718, 0.784, and 0.804
+ms/search** with **17,940, 18,296, and 18,372 bytes/search**; the three runs
+before it were 1.247, 0.656, and 0.956 ms/search with 17,460, 18,200, and 18,264
+bytes/search. The ranges overlap, so there is no measurable gain here. Real
+collections with samples at differing heights may benefit, but this benchmark
+cannot demonstrate that.
+
+## Correctness
+
+`OverworldCrackerTest` compares complete result lists against the original
+Minecraft positional-factory chain for world seeds 0, -1,
+`0x123456789abcdef0`, and `Long.MIN_VALUE`, across every upper-bit candidate.
+All four cases pass with the inlined implementation. The full test suite also
+passes. The inlined code mirrors Minecraft 26.3 exactly, including the
+zero-state substitution in `Xoroshiro128PlusPlus`; a game upgrade that changes
+those classes must update this file and the parity test.

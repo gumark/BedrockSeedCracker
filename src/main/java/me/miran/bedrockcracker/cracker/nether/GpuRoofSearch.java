@@ -11,22 +11,33 @@ import org.jocl.cl_kernel;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.jocl.CL.*;
 
 /** GPU bit-parallel rejection followed by the unchanged exact CPU search. */
 final class GpuRoofSearch implements AutoCloseable {
+    // Below this many survivor prefixes the pool wake-up cost exceeds the
+    // verification work; the crossover was measured at roughly 10k-16k.
+    private static final int PARALLEL_VERIFY_THRESHOLD = 16384;
     private final cl_context context;
     private final cl_command_queue queue;
     private final cl_kernel kernel;
     private final AbstractNetherCracker.Test[] constraints;
     private final long[] exactHashes;
     private final DefaultNetherCracker verifier = new DefaultNetherCracker();
+    private final int verifierParallelism = Math.max(1, Runtime.getRuntime().availableProcessors());
+    private ExecutorService verifierPool;
     private LongBuffer masks;
     private LongBuffer hashes;
     private LongBuffer roots;
     private IntBuffer count;
     private int capacity;
+    private boolean staticArgsSet;
+    private boolean rootsArgSet;
 
     GpuRoofSearch(cl_context context, cl_command_queue queue, cl_kernel kernel,
                   AbstractNetherCracker.Test[] constraints, RoofBitsetFilter filter, int capacity) {
@@ -39,6 +50,11 @@ final class GpuRoofSearch implements AutoCloseable {
         if (exactHashes == null) throw new IllegalArgumentException("Expected roof constraints");
         this.capacity = capacity;
         try {
+            verifierPool = Executors.newFixedThreadPool(verifierParallelism, task -> {
+                Thread thread = new Thread(task, "BedrockCracker-GPU-verify");
+                thread.setDaemon(true);
+                return thread;
+            });
             masks = new LongBuffer(context, filter.packedTables());
             hashes = new LongBuffer(context, Arrays.stream(constraints)
                     .mapToLong(AbstractNetherCracker.Test::hashXor).toArray());
@@ -58,10 +74,16 @@ final class GpuRoofSearch implements AutoCloseable {
         if (start == end) return new ArrayList<>();
         while (true) {
             count.write(queue, new int[]{0});
-            masks.passAsArg(kernel, 0);
-            hashes.passAsArg(kernel, 1);
-            roots.passAsArg(kernel, 2);
-            count.passAsArg(kernel, 3);
+            if (!staticArgsSet) {
+                masks.passAsArg(kernel, 0);
+                hashes.passAsArg(kernel, 1);
+                count.passAsArg(kernel, 3);
+                staticArgsSet = true;
+            }
+            if (!rootsArgSet) {
+                roots.passAsArg(kernel, 2);
+                rootsArgSet = true;
+            }
             clSetKernelArg(kernel, 4, Sizeof.cl_int, Pointer.to(new int[]{capacity}));
             clSetKernelArg(kernel, 5, Sizeof.cl_ulong, Pointer.to(new long[]{start}));
             clSetKernelArg(kernel, 6, Sizeof.cl_ulong, Pointer.to(new long[]{end}));
@@ -74,20 +96,58 @@ final class GpuRoofSearch implements AutoCloseable {
                 // The kernel counts every survivor, but guards every output write.
                 // Allocate before releasing the old buffer so failures remain closeable.
                 LongBuffer larger = new LongBuffer(context, size);
-                roots.release();
+                LongBuffer previous = roots;
                 roots = larger;
                 capacity = size;
+                rootsArgSet = false;
+                previous.release();
                 continue;
             }
             long[] prefixes = roots.read(queue, size);
+            return verify(prefixes, size);
+        }
+    }
+
+    private List<Long> verify(long[] prefixes, int size) {
+        if (size < PARALLEL_VERIFY_THRESHOLD) {
             List<Long> results = new ArrayList<>();
             for (int i = 0; i < size; i++) verifier.runRoofChecks(constraints, exactHashes, prefixes[i], results);
             return results;
         }
+        // Verify contiguous chunks so the pool sees a handful of tasks, not one
+        // per prefix: the per-prefix work is tiny and task overhead would dominate.
+        int chunks = Math.min(size, verifierParallelism * 4);
+        int chunkSize = (size + chunks - 1) / chunks;
+        List<Future<List<Long>>> futures = new ArrayList<>(chunks);
+        for (int from = 0; from < size; from += chunkSize) {
+            int start = from;
+            int end = Math.min(size, from + chunkSize);
+            futures.add(verifierPool.submit(() -> {
+                List<Long> results = new ArrayList<>();
+                for (int i = start; i < end; i++) verifier.runRoofChecks(constraints, exactHashes, prefixes[i], results);
+                return results;
+            }));
+        }
+        List<Long> results = new ArrayList<>();
+        for (Future<List<Long>> future : futures) {
+            try {
+                results.addAll(future.get());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("GPU verification interrupted", e);
+            } catch (ExecutionException e) {
+                Throwable cause = e.getCause();
+                if (cause instanceof RuntimeException runtime) throw runtime;
+                if (cause instanceof Error error) throw error;
+                throw new IllegalStateException("GPU verification failed", cause);
+            }
+        }
+        return results;
     }
 
     @Override
     public void close() {
+        if (verifierPool != null) { verifierPool.shutdownNow(); verifierPool = null; }
         if (count != null) { count.release(); count = null; }
         if (roots != null) { roots.release(); roots = null; }
         if (hashes != null) { hashes.release(); hashes = null; }
