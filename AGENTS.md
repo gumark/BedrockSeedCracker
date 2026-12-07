@@ -1,0 +1,116 @@
+# AGENTS.md
+
+Instructions for AI coding agents (and humans) working in this repository.
+Read this before changing code. It describes how work is verified, logged, and
+committed here.
+
+## What this project is
+
+BedrockCracker is a Fabric client mod that recovers the seed of a Minecraft
+Bedrock world by analysing bedrock patterns. It runs an overworld search and a
+Nether search, using CPU workers and an optional OpenCL GPU path.
+
+- Minecraft 26.3, Fabric Loader, Fabric API
+- Java 25, Gradle with Fabric Loom
+- Root package: `me.miran.bedrockcracker`
+- Mod id: `bedrockcracker`; the project version lives in `gradle.properties`
+
+## Repository map
+
+| Path | Contents |
+| --- | --- |
+| `src/main/java/me/miran/bedrockcracker/` | Mod code: entry point `BedrockCracker.java`, `command/`, `api/`, `cracker/` (overworld plus `nether/` CPU/GPU), `util/` |
+| `src/main/resources/` | `fabric.mod.json`, icon, OpenCL kernels under `assets/bedrockcracker/` |
+| `src/test/java/me/miran/bedrockcracker/` | JUnit 5 tests and opt-in benchmark mains |
+| `src/test/resources/` | Historical reference kernels and test assets |
+| `docs/` | Audit and performance reports; release notes in `docs/releases/` |
+
+## Build and verify
+
+JDK 25 is required. Use the Gradle wrapper from the repository root.
+
+Windows (PowerShell):
+
+```powershell
+.\gradlew.bat test
+.\gradlew.bat clean test check build --console=plain
+```
+
+Linux/macOS:
+
+```bash
+./gradlew test
+./gradlew clean test check build --console=plain
+```
+
+- `test` depends on `jar`, so packaging problems surface in a test run.
+- Single test class: `.\gradlew.bat test --tests "me.miran.bedrockcracker.cracker.OverworldCrackerTest"`
+- GPU tests skip themselves when native OpenCL cannot be initialised. A skip
+  is not a failure, but mention it in your report.
+- The benchmark tasks (`benchmarkOverworld`, `benchmarkNetherCpu`,
+  `benchmarkNetherGpu`, `benchmarkRoofBitsets`, `benchmarkRoofGpu`,
+  `benchmarkFullNether`) are opt-in and can be very slow. Do not run them
+  unless the task is about performance.
+- Run at least the test suite before committing. If you cannot run it, say so
+  explicitly, and why.
+
+## Code conventions
+
+- Match the surrounding code: Java 25, 4-space indentation, UTF-8, no wildcard
+  imports.
+- Keep cracking math exact. Seeds at probability boundaries are covered by
+  regression tests; do not "simplify" arithmetic in `Helper`, `CheckedRandom`,
+  or the Nether bounds logic.
+- OpenCL kernels are source code too: keep Java and kernel constants in sync,
+  and put historical/reference kernels in test resources only.
+- Performance changes should come with measurements and an update to the
+  relevant `docs/*PERFORMANCE*.md` file. Behavioural changes should update
+  `README.md` or the matching release note in `docs/releases/`.
+- Do not reformat or refactor unrelated code in the same change.
+
+## Safety rules
+
+- The working tree may contain someone else's unfinished work. Never
+  `git stash`, `git checkout -- .`, `git reset --hard`, or `git clean` it.
+- Never force-push, rewrite history, amend someone else's commit, or push to a
+  remote. Agents commit locally only.
+- Never commit build output (`build/`, `.gradle/`, `logs/`, `run/`) or secrets.
+- If a file looks unrelated to your task, leave it alone.
+
+## Agent changelog
+
+Every task that changes tracked files gets one entry in the table below. The
+entry is committed together with the change it describes, so `git log` and the
+changelog stay in sync. Keep entries to one line. Do not rewrite or delete old
+entries. If the table gets unwieldy, move older rows to
+`docs/agent-changelog-archive.md` in a dedicated commit.
+
+| Date | Agent | Change | Verification |
+| --- | --- | --- | --- |
+| 2026-12-06 | OpenCode (SubQ Savant 1.4) | Add `AGENTS.md` with build/test guidance, changelog, and local-commit workflow | Docs only; no code changed |
+
+## Committing locally
+
+When the task is done:
+
+1. Review your own diff: `git status --short`, `git diff`, and
+   `git diff --check` for whitespace errors.
+2. Stage only the files you changed, by path:
+   `git add path/to/File.java AGENTS.md`
+   Never use `git add -A` or `git add .` in this repository.
+3. Write a conventional commit message in the imperative mood:
+   `fix: ...`, `perf: ...`, `docs: ...`, `test: ...`, `chore: ...`, `feat: ...`.
+   Add a body when the reason is not obvious from the subject.
+4. Commit locally with `git commit -m "..."`. Do not push.
+5. Report the commit hash and anything you could not verify.
+
+If a hook fails, fix the underlying issue. Do not bypass it with
+`--no-verify`.
+
+## Definition of done
+
+- [ ] Change implemented and consistent with surrounding code
+- [ ] `gradlew test` passes (or the failure/skip is explained)
+- [ ] Docs updated when behaviour or performance changed
+- [ ] Changelog entry added
+- [ ] Local commit created, nothing pushed
