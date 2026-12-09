@@ -1,16 +1,14 @@
 package me.miran.bedrockcracker.cracker.util;
 
+import me.miran.bedrockcracker.SeedTestSupport;
 import net.minecraft.util.Mth;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-import java.math.BigInteger;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class HelperBoundaryTest {
-    private static final long INVERSE_MULTIPLIER = BigInteger.valueOf(CheckedRandom.MULTIPLY)
-            .modInverse(BigInteger.ONE.shiftLeft(48)).longValueExact();
+    private static final long INVERSE_MULTIPLIER = SeedTestSupport.inverseMultiplier48();
 
     @ParameterizedTest
     @EnumSource(BedrockType.class)

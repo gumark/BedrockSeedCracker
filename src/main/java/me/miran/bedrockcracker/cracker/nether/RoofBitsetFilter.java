@@ -23,7 +23,7 @@ final class RoofBitsetFilter {
     private static final int WORDS = 1 << (GROUP_BITS - 6);
     private static final long PREFIX_MASK = (1L << 36) - 1;
     private static final long PHASE_MASK = PREFIX_MASK >>> GROUP_BITS;
-    private static final long ROOT_BOUND = Math.ceilDiv(225179984723968L - 4095L * MULTIPLY - ADD, 4096);
+    private static final long ROOT_BOUND = Math.ceilDiv(DefaultNetherCracker.ROOT_COMPARE - ADD, 4096);
     private final long[][] tables;
     private final int[] highHashes;
     private final int bucketShift;

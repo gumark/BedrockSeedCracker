@@ -1,5 +1,7 @@
 package me.miran.bedrockcracker.cracker.nether;
 
+import me.miran.bedrockcracker.BedrockCollectorTestSupport;
+import me.miran.bedrockcracker.SeedTestSupport;
 import me.miran.bedrockcracker.cracker.util.CheckedRandom;
 import me.miran.bedrockcracker.cracker.util.Helper;
 import me.miran.bedrockcracker.util.BedrockCollector;
@@ -7,17 +9,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class NetherBoundsTest {
-    private static final long INVERSE_MULTIPLIER = BigInteger.valueOf(CheckedRandom.MULTIPLY)
-            .modInverse(BigInteger.ONE.shiftLeft(48)).longValueExact();
+    private static final long INVERSE_MULTIPLIER = SeedTestSupport.inverseMultiplier48();
     private final DefaultNetherCracker cracker = new DefaultNetherCracker();
 
     @Test
@@ -63,13 +61,11 @@ class NetherBoundsTest {
         return (previous ^ CheckedRandom.MULTIPLY ^ Mth.getSeed(17, y, -29)) & CheckedRandom.MASK;
     }
 
-    @SuppressWarnings("unchecked")
     private AbstractNetherCracker.Test sampleAt(int y) throws Exception {
         BedrockCollector.reset();
         try {
-            Field field = BedrockCollector.class.getDeclaredField(y < 64 ? "netherBedrockFloor" : "netherBedrockRoof");
-            field.setAccessible(true);
-            ((Set<BlockPos>) field.get(null)).add(new BlockPos(17, y, -29));
+            BedrockCollectorTestSupport.bedrockSet(y < 64 ? "netherBedrockFloor" : "netherBedrockRoof")
+                    .add(new BlockPos(17, y, -29));
             return cracker.loadTests().getFirst();
         } finally {
             BedrockCollector.reset();

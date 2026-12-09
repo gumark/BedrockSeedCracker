@@ -1,9 +1,9 @@
 package me.miran.bedrockcracker.cracker.nether;
 
+import me.miran.bedrockcracker.SeedTestSupport;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
-import java.math.BigInteger;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -52,7 +52,7 @@ class RoofBitsetFilterTest {
 
     @Test
     void preservesThresholdAndWraparoundCasesAgainstBruteForce() {
-        long inverse = BigInteger.valueOf(MULTIPLY).modInverse(BigInteger.ONE.shiftLeft(48)).longValueExact();
+        long inverse = SeedTestSupport.inverseMultiplier48();
         long threshold = NetherSearchBenchmark.ROOF_THRESHOLD;
         var cracker = new DefaultNetherCracker();
         for (long seed : new long[]{0, 1L << 47, MASK, 0x123456789abcL}) {

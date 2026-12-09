@@ -21,7 +21,7 @@ class DefaultNetherCracker extends AbstractNetherCracker{
     // made the whole search several times slower)
     private static final int PROGRESS_STRIDE = 8;
     private static final long ROOF_THRESHOLD = 225179984723968L;
-    private static final long ROOT_COMPARE = ROOF_THRESHOLD - 4095L * MULTIPLY;
+    static final long ROOT_COMPARE = ROOF_THRESHOLD - 4095L * MULTIPLY;
 
     @Override
     protected @NotNull List<Long> getSeedCandidates(Test[] testArr) {

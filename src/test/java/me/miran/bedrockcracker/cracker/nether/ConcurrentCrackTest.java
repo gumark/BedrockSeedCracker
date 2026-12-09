@@ -1,6 +1,7 @@
 package me.miran.bedrockcracker.cracker.nether;
 
 import me.miran.bedrockcracker.BedrockCracker;
+import me.miran.bedrockcracker.BedrockCollectorTestSupport;
 import me.miran.bedrockcracker.ClientFixture;
 import me.miran.bedrockcracker.util.BedrockCollector;
 import net.minecraft.core.BlockPos;
@@ -8,7 +9,6 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -81,13 +81,10 @@ class ConcurrentCrackTest {
         return thread;
     }
 
-    @SuppressWarnings("unchecked")
     private static void prepareCollectedSamples() throws Exception {
         BedrockCollector.reset();
         for (String name : new String[]{"netherBedrockFloor", "netherBedrockRoof", "overworldBedrock"}) {
-            Field field = BedrockCollector.class.getDeclaredField(name);
-            field.setAccessible(true);
-            Set<BlockPos> samples = (Set<BlockPos>) field.get(null);
+            var samples = BedrockCollectorTestSupport.bedrockSet(name);
             int y = name.equals("netherBedrockRoof") ? 123 : name.equals("overworldBedrock") ? -60 : 4;
             for (int i = 0; i < 512; i++) samples.add(new BlockPos(i, y, 0));
         }

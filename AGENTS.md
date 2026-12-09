@@ -92,6 +92,7 @@ entries. If the table gets unwieldy, move older rows to
 | 2026-12-06 | OpenCode (SubQ Savant 1.4) | Sort overworld samples by ascending pass probability before the seed loop in `OverworldCracker` | `gradlew test` passes; 3 `benchmarkOverworld` runs median 0.784 ms/search, 18,296 bytes/search; no measurable gain because all 512 benchmark samples are at Y=-60 (equal 0.2 probability) |
 | 2026-12-06 | OpenCode (SubQ Savant 1.4) | Parallelize GPU Nether host verification in `GpuRoofSearch` with a dedicated pool, deterministic chunk merge, and one-time invariant kernel args | `gradlew test` passes; `benchmarkRoofGpu` bitset device median 3.885-3.933 ms (was 3.886), wall 5.937-6.630 ms (was 5.964); host verification at 22,359 survivors 1.187-1.634 ms (was 1.421-1.839) |
 | 2026-12-06 | OpenCode (SubQ Savant 1.4) | Compute the bitset kernel's 20 bucket offsets once per 4096-prefix group in local memory (`roof-filter.cl`) and launch one 64-item workgroup per group | `gradlew test` passes (GPU executed); `benchmarkRoofGpu` device median 2.755 ms (was 3.886), wall 4.404 ms (was 5.964), identical 2,841 survivors / 45 candidates |
+| 2026-12-08 | OpenCode | Consolidate collector scans, root comparison derivation, and repeated test setup | `gradlew.bat test` passes; 33 tests, zero failures, errors, or skips |
 
 ## Committing locally
 

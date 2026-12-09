@@ -7,6 +7,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class BedrockCollector {
 
@@ -28,25 +29,11 @@ public class BedrockCollector {
 
         if (dimension == WorldHelper.Dimension.NETHER) {
             if (netherBedrockFloor.size() < NETHER_BEDROCK_SIZE) {
-                for (int x = 0; x < 16; x++) {
-                    for (int z = 0; z < 16; z++) {
-                        BlockPos pos = chunk.getPos().getBlockAt(x, 4, z);
-                        if (chunk.getBlockState(pos).getBlock() == Blocks.BEDROCK) {
-                            netherBedrockFloor.add(pos);
-                        }
-                    }
-                }
+                scanLayer(chunk, 4, netherBedrockFloor);
             }
 
             if (netherBedrockRoof.size() < NETHER_BEDROCK_SIZE) {
-                for (int x = 0; x < 16; x++) {
-                    for (int z = 0; z < 16; z++) {
-                        BlockPos pos = chunk.getPos().getBlockAt(x, 123, z);
-                        if (chunk.getBlockState(pos).getBlock() == Blocks.BEDROCK) {
-                            netherBedrockRoof.add(pos);
-                        }
-                    }
-                }
+                scanLayer(chunk, 123, netherBedrockRoof);
             }
 
             if (netherBedrockFloor.size() >= NETHER_BEDROCK_SIZE || netherBedrockRoof.size() >= NETHER_BEDROCK_SIZE) {
@@ -65,18 +52,21 @@ public class BedrockCollector {
                 return;
             }
 
-            for (int x = 0; x < 16; x++) {
-                    for (int z = 0; z < 16; z++) {
-                        BlockPos pos = chunk.getPos().getBlockAt(x, -60, z);
-
-                        if (chunk.getBlockState(pos).getBlock() == Blocks.BEDROCK) {
-                            overworldBedrock.add(pos);
-                        }
-                }
-            }
+            scanLayer(chunk, -60, overworldBedrock);
 
         }
 
+    }
+
+    private static void scanLayer(LevelChunk chunk, int y, Set<BlockPos> destination) {
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                BlockPos pos = chunk.getPos().getBlockAt(x, y, z);
+                if (chunk.getBlockState(pos).getBlock() == Blocks.BEDROCK) {
+                    destination.add(pos);
+                }
+            }
+        }
     }
 
     public static void reset() {

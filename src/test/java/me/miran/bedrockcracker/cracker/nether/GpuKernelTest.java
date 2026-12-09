@@ -1,12 +1,12 @@
 package me.miran.bedrockcracker.cracker.nether;
 
+import me.miran.bedrockcracker.SeedTestSupport;
 import me.miran.bedrockcracker.cracker.util.CheckedRandom;
 import me.miran.bedrockcracker.cracker.util.jocl.IntBuffer;
 import me.miran.bedrockcracker.cracker.util.jocl.LongBuffer;
 import org.jocl.*;
 import org.junit.jupiter.api.Test;
 
-import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -19,8 +19,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class GpuKernelTest {
     @Test
     void boundedKernelMatchesExactBruteForceAtThresholdAndWraparound() throws Exception {
-        long inverse = BigInteger.valueOf(CheckedRandom.MULTIPLY)
-                .modInverse(BigInteger.ONE.shiftLeft(48)).longValueExact();
+        long inverse = SeedTestSupport.inverseMultiplier48();
         long threshold = (long) Math.ceil(0.8 * (1 << 24)) << 24;
         List<KernelCase> cases = new ArrayList<>();
         for (long nextState : new long[]{threshold - 1, threshold, CheckedRandom.MASK}) {

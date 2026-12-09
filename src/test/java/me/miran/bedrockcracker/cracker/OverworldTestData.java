@@ -1,19 +1,17 @@
 package me.miran.bedrockcracker.cracker;
 
+import me.miran.bedrockcracker.BedrockCollectorTestSupport;
 import me.miran.bedrockcracker.util.BedrockCollector;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 final class OverworldTestData {
     private OverworldTestData() {
     }
 
-    @SuppressWarnings("unchecked")
     static List<BlockPos> installSamples(long worldSeed) throws Exception {
         BedrockCollector.reset();
         var factory = new XoroshiroRandomSource(worldSeed).forkPositional()
@@ -25,9 +23,7 @@ final class OverworldTestData {
                 samples.add(new BlockPos(x, -60, z));
             }
         }
-        Field field = BedrockCollector.class.getDeclaredField("overworldBedrock");
-        field.setAccessible(true);
-        ((Set<BlockPos>) field.get(null)).addAll(samples);
+        BedrockCollectorTestSupport.bedrockSet("overworldBedrock").addAll(samples);
         // Use the collector's iteration order in both implementations.
         return BedrockCollector.getOverworldBedrock();
     }
