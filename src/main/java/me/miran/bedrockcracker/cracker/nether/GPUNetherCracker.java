@@ -87,7 +87,7 @@ class GPUNetherCracker extends AbstractNetherCracker implements AutoCloseable {
 
     @Override
     protected @NotNull List<Long> getSeedCandidates(Test[] testArr) {
-        RoofBitsetFilter filter = testArr.length == 20 ? RoofBitsetFilter.prepare(testArr) : null;
+        RoofBitsetFilter filter = testArr.length == 20 ? RoofBitsetFilter.prepareGpu(testArr) : null;
         if (filter != null) return getFilteredCandidates(testArr, filter);
         final long[] tests = new long[20];
         for (int j = 0; j < testArr.length; j++) {
@@ -122,7 +122,7 @@ class GPUNetherCracker extends AbstractNetherCracker implements AutoCloseable {
         long batchSize = 1L << 30;
         long startTime = System.currentTimeMillis();
         BedrockCracker.sendChatMessage("§7Using §dGPU §7cracker §8(" + batches + " bitset batches)");
-        try (var search = new GpuRoofSearch(context, queue, roofKernel, tests, filter, 16384)) {
+        try (var search = new GpuRoofSearch(context, queue, roofKernel, tests, filter, 1 << 16)) {
             for (int i = 0; i < batches; i++) {
                 output.addAll(search.searchBatch(i * batchSize, (i + 1) * batchSize));
                 long elapsed = (System.currentTimeMillis() - startTime) / 1000;

@@ -1,5 +1,6 @@
 package me.miran.bedrockcracker.cracker.nether;
 
+import me.miran.bedrockcracker.SeedTestSupport;
 import org.jocl.*;
 import org.junit.jupiter.api.Test;
 
@@ -7,12 +8,45 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+import static me.miran.bedrockcracker.cracker.util.CheckedRandom.ADD;
 import static me.miran.bedrockcracker.cracker.util.CheckedRandom.MASK;
+import static me.miran.bedrockcracker.cracker.util.CheckedRandom.MULTIPLY;
 import static org.jocl.CL.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class GpuRoofSearchTest {
+    @Test
+    void productionGpuPreservesThresholdAndWraparound() throws Exception {
+        long inverse = SeedTestSupport.inverseMultiplier48();
+        long threshold = NetherSearchBenchmark.ROOF_THRESHOLD;
+        var cracker = new DefaultNetherCracker();
+        try (var gpu = new GpuFixture()) {
+            for (long seed : new long[]{0, 1L << 47, MASK, 0x123456789abcL}) {
+                for (long state : new long[]{0, threshold - 1, threshold, MASK}) {
+                    var tests = NetherSearchBenchmark.roofTests(seed);
+                    var sample = tests[0];
+                    long hashXor = seed ^ (((state - ADD) * inverse) & MASK);
+                    tests[0] = new AbstractNetherCracker.Test(hashXor ^ MULTIPLY, sample.x(), 123, sample.z(),
+                            sample.lowerThan(), threshold, MASK + 1, hashXor, ADD, threshold);
+                    long start = (seed >>> 12) & ~4095L;
+                    long[] hashes = DefaultNetherCracker.prepareRoofHashes(tests);
+                    List<Long> expected = new ArrayList<>();
+                    for (long root = start; root < start + 4096; root++) {
+                        cracker.runRoofChecks(tests, hashes, root << 12, expected);
+                    }
+                    try (var search = new GpuRoofSearch(gpu.context, gpu.queue, gpu.kernel,
+                            tests, RoofBitsetFilter.prepareGpu(tests), 1)) {
+                        List<Long> actual = search.searchBatch(start, start + 4096);
+                        actual.sort(Long::compare);
+                        assertEquals(expected, actual, "seed=" + seed + " state=" + state);
+                        assertEquals(state >= threshold, actual.contains(seed));
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     void productionGpuBitsetsMatchScalarSearchAcrossSeedSpace() throws Exception {
         try (var gpu = new GpuFixture()) {
@@ -21,7 +55,7 @@ class GpuRoofSearchTest {
                 var tests = NetherSearchBenchmark.roofTests(seed);
                 long[] hashes = DefaultNetherCracker.prepareRoofHashes(tests);
                 try (var search = new GpuRoofSearch(gpu.context, gpu.queue, gpu.kernel,
-                        tests, RoofBitsetFilter.prepare(tests), 1)) {
+                        tests, RoofBitsetFilter.prepareGpu(tests), 1)) {
                     for (long start : new long[]{0, (1L << 36) - 4096, (seed >>> 12) & ~4095L}) {
                         List<Long> expected = new ArrayList<>();
                         for (long root = start; root < start + 4096; root++) {
@@ -41,7 +75,7 @@ class GpuRoofSearchTest {
     void overflowRetryAndConsecutiveBatchesPreserveCandidates() throws Exception {
         try (var gpu = new GpuFixture()) {
             var tests = NetherSearchBenchmark.roofTests((12345L << 12) | 1234);
-            var filter = RoofBitsetFilter.prepare(tests);
+            var filter = RoofBitsetFilter.prepareGpu(tests);
             var cracker = new DefaultNetherCracker();
             List<Long> expected = new ArrayList<>();
             filter.search(0, 1L << 27, cracker, expected);

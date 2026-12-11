@@ -18,7 +18,7 @@ import java.util.concurrent.Future;
 
 import static org.jocl.CL.*;
 
-/** GPU bit-parallel rejection followed by the unchanged exact CPU search. */
+/** GPU bit-parallel filtering followed by exact host verification. */
 final class GpuRoofSearch implements AutoCloseable {
     // Below this many survivor prefixes the pool wake-up cost exceeds the
     // verification work; the crossover was measured at roughly 10k-16k.
@@ -55,7 +55,7 @@ final class GpuRoofSearch implements AutoCloseable {
                 thread.setDaemon(true);
                 return thread;
             });
-            masks = new LongBuffer(context, filter.packedTables());
+            masks = new LongBuffer(context, filter.packedPairTables());
             hashes = new LongBuffer(context, Arrays.stream(constraints)
                     .mapToLong(AbstractNetherCracker.Test::hashXor).toArray());
             roots = new LongBuffer(context, capacity);
@@ -87,10 +87,10 @@ final class GpuRoofSearch implements AutoCloseable {
             clSetKernelArg(kernel, 4, Sizeof.cl_int, Pointer.to(new int[]{capacity}));
             clSetKernelArg(kernel, 5, Sizeof.cl_ulong, Pointer.to(new long[]{start}));
             clSetKernelArg(kernel, 6, Sizeof.cl_ulong, Pointer.to(new long[]{end}));
-            // One workgroup per 4096-prefix group (64 words), so the kernel can
-            // share each group's 20 bucket offsets through local memory.
+            // One workgroup per 4096-prefix group (32 work items, two words each), so
+            // the kernel can share each group's 10 paired bucket offsets locally.
             clEnqueueNDRangeKernel(queue, kernel, 1, null,
-                    new long[]{((end - start) >>> 12) << 6}, new long[]{64}, 0, null, null);
+                    new long[]{((end - start) >>> 12) << 5}, new long[]{32}, 0, null, null);
             clFinish(queue);
             int size = count.read(queue)[0];
             if (size < 0) throw new IllegalStateException("GPU root count overflow");

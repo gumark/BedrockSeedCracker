@@ -123,34 +123,55 @@ The tradeoff is specialization of the root's code alongside the generic
 variable-depth code, which may compile differently on other drivers. Only
 the local Intel GPU was measured; AMD/NVIDIA performance is unverified.
 
-## GPU group-shared bucket offsets
+## GPU group-shared and paired bucket masks
 
-The bitset kernel recomputed the 20 phase bucket offsets for every 64-prefix
-word, although they depend only on the 4096-prefix group. The kernel now runs
-one workgroup per group (64 work items, explicit local size 64): column 0
-computes the 20 offsets once into local memory and the workgroup shares them
-after a barrier. The table intersections, conservative masks, and exact host
-verification are unchanged.
+The first bitset kernel recomputed the 20 phase bucket offsets for every 64-prefix
+word. The intermediate kernel ran one 64-item workgroup per 4,096-prefix group;
+column 0 computed the 20 offsets once into local memory and the workgroup shared
+them after a barrier. That intermediate layout produced 2,841 conservative
+survivors and 45 candidates in the bounded benchmark, with 2.755 ms device and
+4.404 ms wall medians.
+
+The current production kernel goes further. Adjacent constraint masks are
+intersected on the host into ten paired tables, so each workgroup computes ten
+pairs of bucket offsets and performs ten global mask reads rather than twenty.
+It uses five-bit GPU phase buckets and a 32-item workgroup; each item processes
+two of the group's 64 words. Compared with the experimental six-bit paired
+table, this reduces the upload from 20,971,520 to 5,242,880 bytes; the original
+unpaired table was 655,360 bytes. The intersection clears a bit only when at
+least one component mask rejects it, and exact host verification still runs for
+every surviving prefix.
 
 Measured with `benchmarkRoofGpu` on the same 2^27-prefix domain and 20
-constraints (Intel UHD Graphics): **2,841 conservative survivors and 45
-candidates before and after, identical in every sample**.
+constraints (Intel UHD Graphics), the current kernel returned **4,803
+conservative survivors and 45 exact candidates**:
 
 | Variant | Device ms | Wall ms |
 | --- | ---: | ---: |
 | Previous per-word offsets | 3.886 | 5.964 |
-| Group-shared offsets | **2.755** | **4.404** |
+| Group-shared offsets | 2.755 | 4.404 |
+| Paired masks, five-bit buckets | **1.448** | **2.670** |
 
-That is **29.1% less device time** (about 1.41x) and 26.2% less elapsed time
-for this bounded comparison. A prototype over 2^30 prefixes measured 29.865 to
-21.884 ms (26.7% less device time). `GpuRoofSearchTest` passes across four
-seeds and three domains per seed, consecutive batches, and the
-capacity-overflow retry path.
+The paired kernel used **62.7% less device time** and 55.2% less wall time
+than the historical per-word-offset kernel in these separate runs. A
+full-domain stage profile found 2,312,853 conservative survivors and 45
+candidates, with 748.9 ms device time and 1,272.6 ms through the production
+wrapper in a standalone run. `GpuRoofSearchTest` passes across four seeds and
+three domains per seed, consecutive batches, threshold and wraparound cases,
+and the capacity-overflow retry path.
 
-Staging the table rows themselves in local memory was also prototyped and
-measured about 2x slower at both 2^27 and 2^30, so it was not adopted. The
-kernel now requires the matching launch shape (global size `groups * 64`, local
-size 64); only the local Intel GPU was measured.
+Final isolated verification repeated the bounded measurement at **1.451 ms
+device / 2.680 ms wall**. An exhaustive `benchmarkFullNether` run returned
+identical 45-candidate lists from the historical GPU DFS reference, paired
+GPU path, and CPU path; the paired GPU candidate phase took **1.110 s**,
+including tables and exact verification. Full results and comparison limits
+are recorded in [BITSET_PERFORMANCE.md](BITSET_PERFORMANCE.md).
+
+The CPU implementation retains six-bit buckets. In the same opt-in CPU sweep,
+five-bit and six-bit layouts both returned 45 candidates; their median times
+were 10.914 ms and 11.111 ms, respectively. The five-bit choice is therefore
+specific to the paired GPU table, where it also cuts upload size by 75% relative
+to the experimental six-bit paired table.
 
 ## Verification and scope
 
@@ -162,7 +183,8 @@ normal build/test time.
 
 These are separate measurements of CPU and GPU search work; their gains
 must not be added or multiplied into an end-to-end speedup. Full interactive
-Minecraft cracking and an exhaustive 48-bit run were not timed. GPU
+Minecraft cracking was not timed. Exhaustive candidate-phase comparisons are
+recorded in [BITSET_PERFORMANCE.md](BITSET_PERFORMANCE.md). GPU
 initialization/device-selection/fallback behavior is unchanged by these
 search-loop optimizations, including the previously reported sticky fallback
 after initialization failure. Existing Gradle deprecation/native-access and

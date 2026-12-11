@@ -2,7 +2,9 @@
 
 Date: 2026-12-06
 Scope: `GpuRoofSearch` host-side verification and kernel-argument setup. The
-OpenCL kernel source was not changed.
+paired-mask kernel optimization added later is documented in
+[BITSET_PERFORMANCE.md](BITSET_PERFORMANCE.md) and
+[NETHER_PERFORMANCE.md](NETHER_PERFORMANCE.md).
 
 ## What changed
 

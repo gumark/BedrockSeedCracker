@@ -4,6 +4,80 @@ Measured on December 6, 2026, against the previously optimized production
 search at `0617cad`, using JDK 25.0.4.1, Windows, an Intel Core i3-1005G1
 (4 logical processors), and Intel UHD Graphics, driver 27.20.100.9664.
 
+The later GPU optimization packs adjacent constraint masks into ten paired
+intersection tables. With five phase-bucket bits, the GPU table is 5,242,880
+bytes instead of the experimental six-bit paired layout's 20,971,520 bytes;
+this trades fewer table reads for a coarser conservative filter. The exact host
+verifier remains unchanged, and the production CPU path continues to use six-bit
+tables.
+
+## Paired GPU masks and five-bit buckets
+
+Measured December 9-10, 2026, on the same Intel UHD GPU and JDK 25. Before
+these experiments the bounded unpaired kernel measured 2.379 ms device /
+3.892 ms wall. The final layout below measured 1.448 ms / 2.670 ms: 39.1%
+less device time and 31.4% less wall time in separate process runs. This does
+not establish the requested twofold improvement for the complete workflow.
+
+The paired GPU table intersects adjacent constraints for every pair of phase
+buckets before upload. The kernel selects one row using both bucket offsets and
+therefore performs ten global mask reads rather than twenty. The GPU uses a
+32-item workgroup, with each item processing two of the group's 64 words.
+
+A bounded `benchmarkRoofGpu` run over 2^27 prefixes returned the same 45 exact
+candidates and known seed in all samples. The five-bit paired table produced
+4,803 conservative survivors with median **1.448 ms device / 2.670 ms wall**
+for the measured run. A separate six-bit run produced 2,841 survivors with
+median **1.773 ms device / 3.180 ms wall**. The five-bit table also reduced the
+packed upload size from 20,971,520 to 5,242,880 bytes. These short measurements
+are hardware-specific, but support retaining five-bit buckets for the GPU;
+the CPU implementation keeps its established six-bit default.
+
+The full-domain stage profile with five-bit GPU buckets and 32-item workgroups
+found 2,312,853 conservative survivors and 45 exact candidates. A standalone
+run measured **748.9 ms device / 1,272.6 ms production-wrapper time**. A later
+run alongside the test suite measured 741.9 ms / 1,346.9 ms; its wall time is
+affected by that contention. The earlier five-bit run with 64-item workgroups
+measured **857.0 ms device / 1,405.6 ms wrapper time**, with the same survivor
+count. These are separate process runs, not an alternating paired comparison.
+Those wrapper profiles used an initial output capacity of `1 << 20`; production
+starts at `1 << 16` and retries with a larger buffer if necessary.
+
+The paired-mask change is conservative: an intersection clears a bit only when
+at least one component mask rejects it. Every surviving prefix continues
+through exact verification. The final five-bit GPU table is eight times the
+original unpaired six-bit upload (655,360 bytes); the 75% reduction above is
+relative to the experimental six-bit paired table.
+
+The isolated paired-mask commit passed `test check build` with **33 tests,
+zero failures, zero errors, and zero skips**, including real GPU execution.
+The working tree, which also contains earlier cleanup and collection changes,
+passed 35 tests. The GPU regression suite covers threshold equality,
+wraparound, consecutive batches, and capacity overflow/retry.
+
+Final verification of the isolated commit ran `benchmarkFullNether` followed
+by `benchmarkRoofGpu`, without concurrent test execution. The exhaustive run
+returned identical sorted lists of **45 candidates**, including the known
+seed, from all three paths over the complete 48-bit domain:
+
+| Search | Elapsed seconds |
+| --- | ---: |
+| Historical GPU DFS reference | 67.645 |
+| Paired GPU masks and exact host verification | **1.110** |
+| CPU bitsets with production workers | 12.779 |
+
+The GPU and CPU bitset timings include table construction; the GPU timing also
+includes packing, allocation, transfers, and exact host verification. This is
+one exhaustive coverage check, not a full-search timing median. The DFS
+reference predates the task's unpaired bitset baseline, so its 60.9x ratio
+does not measure this task's incremental gain.
+
+The following bounded run measured medians of **1.451 ms device / 2.680 ms
+wall**, with 4,803 conservative survivors and the same 45 exact candidates
+in every sample. This independently confirms the earlier 1.448 / 2.670 ms
+measurement. Compared with the task's initial 2.379 / 3.892 ms measurement,
+it used 39.0% less device time and 31.1% less wall time in separate runs.
+
 ## Algorithm and correctness
 
 The old CPU and GPU loops independently tested all `2^36` fixed prefixes,
@@ -18,19 +92,21 @@ For a root prefix index `r`, the root predicate can be expressed on a 36-bit
 ring as `((r XOR h) * A) mod 2^36 >= B`. Split `r` into a 24-bit group and a
 12-bit mask index. Their contributions to the multiplication add modulo
 `2^36`. The group's contribution is rounded down into one of 64 phase
-buckets. A mask bit is cleared only if its bucket's largest possible value
-is still below `B`, without crossing the ring boundary. Buckets that could
-wrap are kept. This can admit extra roots, but cannot discard a valid root.
+buckets for the CPU layout, or one of 32 buckets for the GPU layout. A mask bit
+is cleared only if its bucket's largest possible value is still below `B`,
+without crossing the ring boundary. Buckets that could wrap are kept. This can
+admit extra roots, but cannot discard a valid root.
 Every surviving root undergoes the existing exact predicates and complete
 suffix traversal. All 48 seed bits remain covered.
 
-The usual 20-sample search uses **655,360 bytes** of lookup data. CPU workers
-share these read-only tables and retain their existing thread count. GPU
-searches additionally pack and upload the same data once per search, reuse
-buffers across the 64 batches, and perform exact suffix verification on the
+The usual 20-sample CPU search uses **655,360 bytes** of lookup data. CPU workers
+share these read-only tables and retain their existing thread count. GPU searches
+build ten paired intersections from five-bit component masks; the
+packed upload is **5,242,880 bytes**. The GPU uploads it once per search, reuses
+buffers across the 64 batches, and performs exact suffix verification on the
 host. Output overflow causes a larger buffer and a retry; it never truncates
-candidates. Nonstandard CPU constraints retain the previous scalar path;
-the GPU bitset path requires the usual 20 roof constraints.
+candidates. Nonstandard CPU constraints retain the previous scalar path; the GPU
+bitset path requires the usual 20 roof constraints.
 
 ## Bounded CPU comparison
 
@@ -76,13 +152,14 @@ were noisy (an early 8-bit table run ranged from 8.520 to 141.799 ms), so
 they were replaced by the longer repeated measurements above. The target
 of 100x is not supported by these results.
 
-## Bounded GPU comparison
+## Historical bounded GPU comparison
 
 ```powershell
 .\gradlew.bat benchmarkRoofGpu --offline --console=plain --max-workers=1
 ```
 
-Both variants cover exactly **134,217,728 consecutive prefixes** from zero,
+Before the paired-mask optimization, both variants covered exactly
+**134,217,728 consecutive prefixes** from zero,
 with global work size `2^20`. For this equal-domain comparison only, the
 old kernel's prefix mapping is changed from interleaved low-bit partitions
 to consecutive indices, and its limit is reduced from `2^30` to `2^27`.
@@ -125,7 +202,8 @@ reversal, verification against all collected samples, or the overworld phase.
 .\gradlew.bat benchmarkFullNether --offline --console=plain --max-workers=1
 ```
 
-One exhaustive comparison on the same machine produced:
+Before the paired-mask optimization, one exhaustive comparison on the same
+machine produced:
 
 | Complete 48-bit candidate search | Elapsed seconds | Candidates |
 | --- | ---: | ---: |
@@ -157,7 +235,7 @@ the counter. CPU lifecycle checks exercise interruption and worker failure
 on both the scalar and bitset paths. Distribution checks require both
 production kernels and exclude benchmark/reference resources.
 
-Final verification passed `test check build --rerun-tasks` with **32 test
+That earlier build passed `test check build --rerun-tasks` with **32 test
 invocations, zero failures, zero errors, and zero skips**, including actual
 Intel GPU execution. The distribution was rebuilt as
 `build/libs/BedrockCracker-v0.0.7.jar`. Existing Gradle deprecation,

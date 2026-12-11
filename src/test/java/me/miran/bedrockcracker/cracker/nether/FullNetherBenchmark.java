@@ -56,9 +56,9 @@ public final class FullNetherBenchmark {
             expected.sort(Long::compare);
             if (!expected.contains(seed)) throw new AssertionError("Reference lost known seed");
             long started = System.nanoTime();
-            var filter = RoofBitsetFilter.prepare(tests);
+            var filter = RoofBitsetFilter.prepareGpu(tests);
             List<Long> actual = new ArrayList<>();
-            try (var search = new GpuRoofSearch(gpu.context, gpu.queue, gpu.kernel, tests, filter, 16384)) {
+            try (var search = new GpuRoofSearch(gpu.context, gpu.queue, gpu.kernel, tests, filter, 1 << 16)) {
                 for (int batch = 0; batch < 64; batch++) {
                     actual.addAll(search.searchBatch((long) batch << 30, (long) (batch + 1) << 30));
                 }

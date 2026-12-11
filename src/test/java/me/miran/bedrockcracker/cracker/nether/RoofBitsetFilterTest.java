@@ -37,6 +37,7 @@ class RoofBitsetFilterTest {
     void rejectsUnalignedRangesAndUnsupportedConstraints() {
         var tests = NetherSearchBenchmark.roofTests(42);
         var filter = new RoofBitsetFilter(tests, 6);
+        assertThrows(IllegalStateException.class, filter::packedPairTables);
         var cracker = new DefaultNetherCracker();
         assertThrows(IllegalArgumentException.class, () -> filter.search(1, 4096, cracker, new ArrayList<>()));
         assertThrows(IllegalArgumentException.class, () -> filter.search(4096, 0, cracker, new ArrayList<>()));

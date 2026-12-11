@@ -18,6 +18,7 @@ import static me.miran.bedrockcracker.cracker.util.CheckedRandom.*;
  */
 final class RoofBitsetFilter {
     static final int DEFAULT_BUCKET_BITS = 6;
+    static final int GPU_BUCKET_BITS = 5;
     private static final int GROUP_BITS = 12;
     static final int GROUP_SIZE = 1 << GROUP_BITS;
     private static final int WORDS = 1 << (GROUP_BITS - 6);
@@ -27,12 +28,18 @@ final class RoofBitsetFilter {
     private final long[][] tables;
     private final int[] highHashes;
     private final int bucketShift;
+    private final int bucketCount;
     private final AbstractNetherCracker.Test[] tests;
     private final long[] exactHashes;
 
     static RoofBitsetFilter prepare(AbstractNetherCracker.Test[] tests) {
         return tests.length >= 16 && DefaultNetherCracker.prepareRoofHashes(tests) != null
                 ? new RoofBitsetFilter(tests, DEFAULT_BUCKET_BITS) : null;
+    }
+
+    static RoofBitsetFilter prepareGpu(AbstractNetherCracker.Test[] tests) {
+        return tests.length == 20 && DefaultNetherCracker.prepareRoofHashes(tests) != null
+                ? new RoofBitsetFilter(tests, GPU_BUCKET_BITS) : null;
     }
 
     RoofBitsetFilter(AbstractNetherCracker.Test[] tests, int bucketBits) {
@@ -42,6 +49,7 @@ final class RoofBitsetFilter {
         this.tests = tests.clone();
         bucketShift = 36 - GROUP_BITS - bucketBits;
         int buckets = 1 << bucketBits;
+        bucketCount = buckets;
         long phaseWidth = 1L << (36 - bucketBits);
         long maxPhaseDelta = phaseWidth - GROUP_SIZE;
         tables = new long[tests.length][buckets * WORDS];
@@ -67,6 +75,36 @@ final class RoofBitsetFilter {
         long[] packed = new long[tables.length * tableWords];
         for (int t = 0; t < tables.length; t++) {
             System.arraycopy(tables[t], 0, packed, t * tableWords, tableWords);
+        }
+        return packed;
+    }
+
+    /**
+     * Packs adjacent constraint intersections for the GPU. A pair row is
+     * selected by both constraints' phase buckets, so the kernel performs one
+     * global mask read for two constraints instead of two.
+     */
+    long[] packedPairTables() {
+        if (tables.length != 20 || bucketCount != (1 << GPU_BUCKET_BITS)) {
+            throw new IllegalStateException("Expected 20 roof constraints with GPU phase buckets");
+        }
+        int pairWords = bucketCount * bucketCount * WORDS;
+        long[] packed = new long[(tables.length / 2) * pairWords];
+        for (int pair = 0; pair < tables.length / 2; pair++) {
+            long[] first = tables[pair * 2];
+            long[] second = tables[pair * 2 + 1];
+            for (int firstBucket = 0; firstBucket < bucketCount; firstBucket++) {
+                int firstOffset = firstBucket * WORDS;
+                for (int secondBucket = 0; secondBucket < bucketCount; secondBucket++) {
+                    int secondOffset = secondBucket * WORDS;
+                    int outputOffset = pair * pairWords
+                            + (firstBucket * bucketCount + secondBucket) * WORDS;
+                    for (int word = 0; word < WORDS; word++) {
+                        packed[outputOffset + word] = first[firstOffset + word]
+                                & second[secondOffset + word];
+                    }
+                }
+            }
         }
         return packed;
     }
