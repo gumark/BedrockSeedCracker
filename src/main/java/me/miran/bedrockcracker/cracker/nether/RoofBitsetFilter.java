@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongConsumer;
 
-import static me.miran.bedrockcracker.cracker.util.CheckedRandom.*;
+import static me.miran.bedrockcracker.cracker.util.CheckedRandom.MULTIPLY;
 
 /**
  * Conservative root filter: each word checks 64 prefixes, followed by exact verification.
@@ -24,7 +24,6 @@ final class RoofBitsetFilter {
     private static final int WORDS = 1 << (GROUP_BITS - 6);
     private static final long PREFIX_MASK = (1L << 36) - 1;
     private static final long PHASE_MASK = PREFIX_MASK >>> GROUP_BITS;
-    private static final long ROOT_BOUND = Math.ceilDiv(DefaultNetherCracker.ROOT_COMPARE - ADD, 4096);
     private final long[][] tables;
     private final int[] highHashes;
     private final int bucketShift;
@@ -50,8 +49,7 @@ final class RoofBitsetFilter {
         bucketShift = 36 - GROUP_BITS - bucketBits;
         int buckets = 1 << bucketBits;
         bucketCount = buckets;
-        long phaseWidth = 1L << (36 - bucketBits);
-        long maxPhaseDelta = phaseWidth - GROUP_SIZE;
+        long[] canonical = RoofMaskTable.forBuckets(bucketBits);
         tables = new long[tests.length][buckets * WORDS];
         highHashes = new int[tests.length];
         for (int t = 0; t < tests.length; t++) {
@@ -59,12 +57,10 @@ final class RoofBitsetFilter {
             highHashes[t] = (int) ((hash >>> (12 + GROUP_BITS)) & PHASE_MASK);
             int lowHash = (int) (hash >>> 12) & (GROUP_SIZE - 1);
             for (int bucket = 0; bucket < buckets; bucket++) {
-                long phase = bucket * phaseWidth;
-                for (int suffix = 0; suffix < GROUP_SIZE; suffix++) {
-                    long value = (phase + (suffix ^ lowHash) * MULTIPLY) & PREFIX_MASK;
-                    if (value + maxPhaseDelta >= ROOT_BOUND) {
-                        tables[t][bucket * WORDS + (suffix >>> 6)] |= 1L << (suffix & 63);
-                    }
+                int offset = bucket * WORDS;
+                for (int word = 0; word < WORDS; word++) {
+                    tables[t][offset + word] = RoofMaskTable.xorPermute(
+                            canonical[offset + (word ^ (lowHash >>> 6))], lowHash & 63);
                 }
             }
         }

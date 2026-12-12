@@ -110,6 +110,15 @@ shadowJar {
     from("LICENSE")
 }
 
+tasks.register('benchmarkRoofTables', JavaExec) {
+    group = 'verification'
+    description = 'Compares exact roof mask construction before and after XOR permutation (opt-in).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'me.miran.bedrockcracker.cracker.nether.RoofTableBenchmark'
+    jvmArgs '-Xms512m', '-Xmx512m'
+}
+
 processResources {
     inputs.property "version", project.version
     inputs.property "minecraft_version", project.minecraft_version
