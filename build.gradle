@@ -119,6 +119,15 @@ tasks.register('benchmarkRoofTables', JavaExec) {
     jvmArgs '-Xms512m', '-Xmx512m'
 }
 
+tasks.register('benchmarkGpuBatches', JavaExec) {
+    group = 'verification'
+    description = 'Compares starting and current full-domain GPU searches (opt-in).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'me.miran.bedrockcracker.cracker.nether.GpuBatchBenchmark'
+    jvmArgs '--enable-native-access=ALL-UNNAMED', '-Xms512m', '-Xmx512m'
+}
+
 processResources {
     inputs.property "version", project.version
     inputs.property "minecraft_version", project.minecraft_version
