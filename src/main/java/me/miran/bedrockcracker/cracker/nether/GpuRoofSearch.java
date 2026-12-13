@@ -67,9 +67,20 @@ final class GpuRoofSearch implements AutoCloseable {
     }
 
     List<Long> searchBatch(long start, long end) {
-        if (start < 0 || end < start || end > (1L << 36) || end - start > (1L << 30)
-                || ((start | end) & (RoofBitsetFilter.GROUP_SIZE - 1)) != 0) {
+        if (end - start > (1L << 30)) {
             throw new IllegalArgumentException("Expected at most 2^30 aligned root prefixes");
+        }
+        return searchRange(start, end);
+    }
+
+    /**
+     * Same search without the per-batch size cap, so benchmarks can submit the
+     * whole domain as few large launches. Not used by the batched production path.
+     */
+    List<Long> searchRange(long start, long end) {
+        if (start < 0 || end < start || end > (1L << 36)
+                || ((start | end) & (RoofBitsetFilter.GROUP_SIZE - 1)) != 0) {
+            throw new IllegalArgumentException("Expected aligned root prefixes within 2^36");
         }
         if (start == end) return new ArrayList<>();
         while (true) {

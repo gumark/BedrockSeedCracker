@@ -105,7 +105,7 @@ public final class GpuBatchBenchmark {
         }
     }
 
-    private static final class Fixture implements AutoCloseable {
+    static final class Fixture implements AutoCloseable {
         final cl_context context;
         final cl_command_queue queue;
         private final List<cl_kernel> kernels = new ArrayList<>();

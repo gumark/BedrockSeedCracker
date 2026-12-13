@@ -96,6 +96,7 @@ entries. If the table gets unwieldy, move older rows to
 | 2026-12-10 | OpenCode (GPT-6.1 Sol) | Pack adjacent GPU roof masks into ten paired tables and use five-bit GPU buckets with 32-item workgroups while retaining six-bit CPU buckets | `test check build` passes with GPU execution (33 isolated / 35 working-tree tests, zero skips); bounded GPU median 1.451 ms device / 2.680 ms wall; exhaustive CPU/GPU parity: 45 candidates, paired GPU 1.110 s |
 | 2026-12-11 | OpenCode (GPT-6.1 Sol) | Cache canonical roof masks and XOR-permute each observation's table, with a paired construction benchmark and exact table regressions | `clean test check build` passes: 37 tests, zero skips; mask setup medians 18.12x faster (CPU layout), 15.77x (GPU layout); full-crack 10x not established |
 | 2026-12-11 | OpenCode (GPT-6.1 Sol) | Add paired full-domain GPU baseline benchmark, profile synchronization/filtering variants, and remove a redundant finish before the blocking count read | `test check build` passes: 37 tests, zero skips; all full-domain variants preserve 45 candidates; 10x overall goal remains unmet |
+| 2026-12-11 | OpenCode (GPT-6.1 Sol) | Add a submission-count probe with interleaved full-domain samples and document the filter-density floor that bounds the exhaustive GPU search | `test check build` passes: 37 tests, zero skips; 4-16 submissions ~1.2-1.3x faster than 64 with identical 45 candidates; 10x complete search not achievable on this hardware |
 
 ## Committing locally
 

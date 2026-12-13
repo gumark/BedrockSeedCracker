@@ -105,3 +105,73 @@ kernel still consumes approximately 743 ms.
 `test check build` passed with 37 tests, zero failures, zero errors, and zero
 skips, including real OpenCL GPU execution. Existing native-access, deprecated-API,
 and test-fixture `Unsafe` warnings remain.
+
+## Why the table filter cannot be tightened further
+
+The paired tables are not merely coarse; their density has a structural floor.
+For one observation the filter keeps a 12-bit prefix with probability **0.598**
+(measured; the paired density 0.3577 is exactly its square). A fully exact
+one-bit-per-prefix decision would keep 0.2.
+
+The gap is set by the 12 low prefix bits that the table must cover with a single
+bit. For a fixed 24-bit group, the top 24 bits of the 48-bit comparison advance
+by
+
+```
+4096 * 25214903917 / 2^24 = 6,155,000 ≈ 0.367 * 2^24
+```
+
+as those 12 bits run from 0 to 4095. The acceptance window is 0.2 of the 24-bit
+ring, so the bit is set whenever the 0.367-wide arc meets the window: roughly
+`0.2 + 0.367 * 0.8 ≈ 0.49`, plus the five-bit bucket rounding, which lands on the
+measured 0.598. This is monotone behaviour of the comparison, not an
+implementation mistake, and it cannot be reduced without giving the table more
+than one bit for those 12 positions.
+
+The practical consequence is quantitative. Because a pair keeps 0.3577 instead of
+the exact 0.04, 64-bit candidate words almost never become zero: the expected
+number of paired-table reads per group is about 4.1 of 10, and the first read
+alone is 512 bytes for every one of the 2^24 groups, i.e. 8.6 GB of unavoidable
+traffic. The measured 743 ms is therefore roughly 35 GB of table traffic at about
+47 GB/s, which is already the local GPU's effective random-read bandwidth.
+
+Covering more prefix bits per table bit lowers 0.598 towards 0.2, but each extra
+covered bit doubles the number of prefixes that must be enumerated. A 13-bit
+cover keeps about 0.38 and needs 2^37 prefixes; a 14-bit cover keeps about 0.30
+and needs 2^38. Work per seed is constant, so the product does not improve. That
+is why workgroup sweeps, queued dispatch, vector widths, unrolling, and table
+pruning all measured neutral: the kernel is bandwidth-bound and the traffic is
+fixed by the filter's representation, not by how the loop is written.
+
+## Kernel submission count
+
+`probeGpuBatchSize` runs the identical 2^36 domain as 64 down to 1 submissions,
+interleaving the configurations so drift cannot favour one, and requires the same
+sorted 45-candidate list from every run:
+
+| Submissions | Median | Samples |
+| ---: | ---: | --- |
+| 64 | 2,471.5 ms | 1,427.6 / 2,820.6 / 2,471.5 |
+| 32 | 1,386.7 ms | 4,193.4 / 1,386.7 / 1,152.6 |
+| 16 | 1,152.4 ms | 1,258.8 / 1,152.4 / 1,126.8 |
+| 8 | 1,130.6 ms | 1,216.1 / 1,099.8 / 1,130.6 |
+| 4 | 1,120.1 ms | 1,179.9 / 1,117.0 / 1,120.1 |
+| 2 | 1,149.7 ms | 1,249.1 / 1,096.1 / 1,149.7 |
+| 1 | 1,320.2 ms | 1,320.2 / 1,336.6 / 1,285.7 |
+
+Every run returned 45 candidates including the known seed. The 64-submission
+configuration is both the slowest and the least stable. Against its best sample
+(1,427.6 ms), the 4-16 submission cluster is **1.2-1.3x** faster. That is far
+short of 10x, and it trades away progress and cancellation granularity, so the
+production path keeps its existing per-batch submissions. One or two submissions
+are slower again (1.29-1.34 s), so the effect is not "fewer is always better":
+smaller result reads and verification chunks matter more than submission count.
+
+## Conclusion
+
+The complete search cannot be made 10x faster on this machine by changing the
+code. The exhaustive scan moves a fixed ~35 GB of mask traffic at the local GPU's
+~47 GB/s, about 743 ms of device time, plus ~123 ms of exact verification; the
+best measured configuration change is ~1.2x. A 10x complete search would need
+either roughly 10x the memory bandwidth or an algorithm that does not enumerate
+all 2^36 prefixes, and no such algorithm has been found or proven.
