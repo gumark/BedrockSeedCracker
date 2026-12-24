@@ -1,5 +1,9 @@
 # Repository audit
 
+This report records the earlier correctness audit. Subsequent dead-code,
+packaging, and build changes are recorded in [CLEANUP.md](CLEANUP.md); source
+line numbers and distribution contents below describe the earlier revision.
+
 Date: December 5, 2026. Scope: the entire BedrockSeedCracker repository,
 including all 20 original Java source files, the OpenCL kernel, packaging
 metadata, Gradle configuration, and CI workflows. Baseline: `a9cc606`.

@@ -18,15 +18,11 @@ public class Helper {
             return false;
         }
 
-        return performCheck(x,y,z,splitter,type);
-    }
-
-    public static boolean performCheck(int x, int y, int z, CheckedRandom.RandomSplitter splitter, BedrockType bedrockType) {
         int desiredInt = getDesiredIntFromYHeight(y);
 
         int value = splitter.split(x, y, z).next(24);
 
-        if (bedrockType.invert)  {
+        if (type.invert)  {
             return value >= desiredInt;
         }
 
@@ -73,7 +69,7 @@ public class Helper {
     }
 
     private static void checkValidBedrockRule(String ruleName) {
-        if (!ruleName.equals("minecraft:bedrock_roof") && !ruleName.equals("minecraft:bedrock_floor")) {
+        if (!ruleName.equals(BedrockType.ROOF.name) && !ruleName.equals(BedrockType.FLOOR_NETHER.name)) {
             throw new IllegalArgumentException("not a valid rule! {" + ruleName + "}");
         }
     }
@@ -100,8 +96,8 @@ public class Helper {
         long upperMin = (((upperBits << 16) - 107048004364969L) >> bitsOfDanger);
 
         // hardcoded matrix multiplication again
-        long m1lv = floorDiv(lowMax * -33441L + upperMin * 17549L, 1L << 31 - bitsOfDanger) + 1; // I cancelled out a common factor of 2 in this line
-        long m2lv = floorDiv(lowMin * 46603L + upperMin * 39761L, 1L << 32 - bitsOfDanger) + 1;
+        long m1lv = Math.floorDiv(lowMax * -33441L + upperMin * 17549L, 1L << 31 - bitsOfDanger) + 1; // I cancelled out a common factor of 2 in this line
+        long m2lv = Math.floorDiv(lowMin * 46603L + upperMin * 39761L, 1L << 32 - bitsOfDanger) + 1;
 
         // with a lot more effort you can make these loops check 2 things and not 4 but I'm not sure it would even be much faster
         for (int i = 0; i < 2; i++) {
@@ -118,7 +114,4 @@ public class Helper {
         return res;
     }
 
-    private static long floorDiv(long a, long b) {
-        return (a - (a < 0 ? b - 1 : 0)) / b;
-    }
 }

@@ -1,6 +1,8 @@
 package me.miran.bedrockcracker.cracker.nether;
 
 import me.miran.bedrockcracker.BedrockCracker;
+import me.miran.bedrockcracker.cracker.util.BedrockType;
+import me.miran.bedrockcracker.cracker.util.Helper;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -20,7 +22,7 @@ class DefaultNetherCracker extends AbstractNetherCracker{
     // hot loop never touches a shared cache line (a shared atomic counter here
     // made the whole search several times slower)
     private static final int PROGRESS_STRIDE = 8;
-    private static final long ROOF_THRESHOLD = 225179984723968L;
+    static final long ROOF_THRESHOLD = (long) Helper.getDesiredIntFromYHeight(BedrockType.ROOF.startY) << 24;
     static final long ROOT_COMPARE = ROOF_THRESHOLD - 4095L * MULTIPLY;
 
     @Override

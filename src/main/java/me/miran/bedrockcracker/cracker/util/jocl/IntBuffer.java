@@ -19,13 +19,12 @@ public class IntBuffer extends Buffer {
     private final int[] memHolder;
 
     public IntBuffer(cl_context context, int size) {
-        super(context, size);
-        this.memHolder = new int[(int) size];
+        this(context, size, new int[size]);
     }
 
-    public IntBuffer(cl_context context, int[] input) {
-        super(context, Pointer.to(input), input.length);
-        this.memHolder = input;
+    private IntBuffer(cl_context context, int size, int[] storage) {
+        super(context, size);
+        this.memHolder = storage;
     }
 
     public int[] read(cl_command_queue queue) {

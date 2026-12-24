@@ -7,7 +7,6 @@ import me.miran.bedrockcracker.cracker.util.jocl.LongBuffer;
 import org.jocl.*;
 import org.junit.jupiter.api.Test;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -46,22 +45,13 @@ class GpuKernelTest {
     }
 
     private void verifyCases(List<KernelCase> cases) throws Exception {
-        cl_device_id device = findDevice();
-        cl_context context = clCreateContext(null, 1, new cl_device_id[]{device}, null, null, null);
-        cl_command_queue queue = null;
-        cl_program program = null;
-        cl_kernel kernel = null;
-        try {
-            queue = clCreateCommandQueueWithProperties(context, device, null, null);
-            String source;
-            try (var input = getClass().getResourceAsStream("/assets/bedrockcracker/cracking.cl")) {
-                if (input == null) throw new AssertionError("Missing packaged cracking.cl");
-                source = new String(input.readAllBytes(), StandardCharsets.UTF_8)
-                        .replace("#define ID_LIMIT (1L << 30)", "#define ID_LIMIT 1L");
-            }
-            program = clCreateProgramWithSource(context, 1, new String[]{source}, null, null);
-            clBuildProgram(program, 0, null, null, null, null);
-            kernel = clCreateKernel(program, "crack", null);
+        var device = OpenClTestSupport.deviceForTest(CL_DEVICE_TYPE_ALL);
+        assumeTrue(device != null, "OpenCL runtime or device unavailable");
+        try (var gpu = new OpenClTestSupport.Fixture(device, false)) {
+            String reference = OpenClTestSupport.resource("/assets/bedrockcracker/cracking.cl");
+            String source = reference.replace("#define ID_LIMIT (1L << 30)", "#define ID_LIMIT 1L");
+            if (source.equals(reference)) throw new AssertionError("Search limit was not reduced");
+            cl_kernel kernel = gpu.kernel(source, "crack");
             long threshold = (long) Math.ceil(0.8 * (1 << 24)) << 24;
             for (KernelCase sample : cases) {
                 long[] hashes = sample.hashes();
@@ -75,21 +65,20 @@ class GpuKernelTest {
                     }
                     expected.add(seed);
                 }
-                LongBuffer lowBits = new LongBuffer(context, new long[]{sample.prefix() >>> 12});
-                LongBuffer tests = new LongBuffer(context, hashes);
-                LongBuffer results = new LongBuffer(context, 4096);
-                IntBuffer count = new IntBuffer(context, 1);
-                try {
-                    count.write(queue, new int[]{0});
+                try (var lowBits = new LongBuffer(gpu.context, new long[]{sample.prefix() >>> 12});
+                     var tests = new LongBuffer(gpu.context, hashes);
+                     var results = new LongBuffer(gpu.context, 4096);
+                     var count = new IntBuffer(gpu.context, 1)) {
+                    count.write(gpu.queue, new int[]{0});
                     lowBits.passAsArg(kernel, 0);
                     tests.passAsArg(kernel, 1);
                     results.passAsArg(kernel, 2);
                     count.passAsArg(kernel, 3);
                     clSetKernelArg(kernel, 4, Sizeof.cl_int, Pointer.to(new int[]{4096}));
-                    clEnqueueNDRangeKernel(queue, kernel, 1, null, new long[]{1}, null, 0, null, null);
-                    clFinish(queue);
-                    int resultCount = count.read(queue)[0];
-                    long[] values = results.read(queue, resultCount);
+                    clEnqueueNDRangeKernel(gpu.queue, kernel, 1, null, new long[]{1}, null, 0, null, null);
+                    clFinish(gpu.queue);
+                    int resultCount = count.read(gpu.queue)[0];
+                    long[] values = results.read(gpu.queue, resultCount);
                     List<Long> actual = new ArrayList<>();
                     for (int i = 0; i < resultCount; i++) actual.add(values[i]);
                     actual.sort(Long::compare);
@@ -97,44 +86,8 @@ class GpuKernelTest {
                     for (int i = 0; i < expected.size(); i++) {
                         assertEquals(expected.get(i), actual.get(i), "candidate " + i + ": prefix=" + sample.prefix());
                     }
-                } finally {
-                    count.release();
-                    results.release();
-                    tests.release();
-                    lowBits.release();
                 }
             }
-        } finally {
-            if (kernel != null) clReleaseKernel(kernel);
-            if (program != null) clReleaseProgram(program);
-            if (queue != null) clReleaseCommandQueue(queue);
-            clReleaseContext(context);
         }
-    }
-
-    private static cl_device_id findDevice() {
-        int[] count = new int[1];
-        try {
-            CL.setExceptionsEnabled(true);
-            clGetPlatformIDs(0, null, count);
-        } catch (CLException | LinkageError e) {
-            assumeTrue(false, "OpenCL runtime unavailable: " + e);
-        }
-        cl_platform_id[] platforms = new cl_platform_id[count[0]];
-        clGetPlatformIDs(platforms.length, platforms, null);
-        for (cl_platform_id platform : platforms) {
-            try {
-                clGetDeviceIDs(platform, CL_DEVICE_TYPE_ALL, 0, null, count);
-                if (count[0] > 0) {
-                    cl_device_id[] devices = new cl_device_id[count[0]];
-                    clGetDeviceIDs(platform, CL_DEVICE_TYPE_ALL, devices.length, devices, null);
-                    return devices[0];
-                }
-            } catch (CLException e) {
-                if (e.getStatus() != CL_DEVICE_NOT_FOUND) throw e;
-            }
-        }
-        assumeTrue(false, "No OpenCL device available");
-        throw new AssertionError("unreachable");
     }
 }

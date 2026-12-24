@@ -1,3 +1,4 @@
+// Historical DFS kernel retained for bounded correctness checks and paired benchmarks.
 #define MULTIPLY 25214903917UL
 #define ADD 11UL
 #define MASK 281474976710655UL

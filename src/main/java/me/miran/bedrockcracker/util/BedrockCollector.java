@@ -20,8 +20,9 @@ public class BedrockCollector {
 
     private static boolean netherBedrockCollected = false;
     private static boolean overworldBedrockCollected = false;
+    private static long generation;
 
-    public static void collectBedrock(LevelChunk chunk) {
+    public static synchronized void collectBedrock(LevelChunk chunk) {
         WorldHelper.Dimension dimension = WorldHelper.getDimension();
 
         if (dimension == null || dimension == WorldHelper.Dimension.END) return;
@@ -42,6 +43,10 @@ public class BedrockCollector {
                     BedrockCracker.sendChatMessage("§2Bedrock from the nether collected! " +
                             "§7(floor: "+netherBedrockFloor.size()+", roof: "+netherBedrockRoof.size()+")");
                 }
+            }
+
+            if (netherBedrockRoof.size() >= 20) {
+                BedrockCracker.startEarlyNetherCrack(generation);
             }
         } else if (dimension == WorldHelper.Dimension.OVERWORLD) {
             if (overworldBedrock.size() > OVERWORLD_BEDROCK_SIZE) {
@@ -69,28 +74,34 @@ public class BedrockCollector {
         }
     }
 
-    public static void reset() {
+    public static synchronized void reset() {
         netherBedrockFloor.clear();
         netherBedrockRoof.clear();
         overworldBedrock.clear();
+        generation++;
 
         overworldBedrockCollected = false;
         netherBedrockCollected = false;
+        BedrockCracker.resetEarlyNetherCrack();
     }
 
-    public static List<BlockPos> getNetherRoofBedrock() {
+    public static synchronized List<BlockPos> getNetherRoofBedrock() {
         return netherBedrockRoof.stream().toList();
     }
 
-    public static List<BlockPos> getNetherFloorBedrock() {
+    public static synchronized List<BlockPos> getNetherFloorBedrock() {
         return netherBedrockFloor.stream().toList();
     }
 
-    public static List<BlockPos> getOverworldBedrock() {
+    public static synchronized List<BlockPos> getOverworldBedrock() {
         return overworldBedrock.stream().toList();
     }
 
-    public static boolean isCollected() {
+    public static synchronized long getGeneration() {
+        return generation;
+    }
+
+    public static synchronized boolean isCollected() {
         return netherBedrockFloor.size() >= NETHER_BEDROCK_SIZE &&
                 netherBedrockRoof.size() >= NETHER_BEDROCK_SIZE &&
                 overworldBedrock.size() >= OVERWORLD_BEDROCK_SIZE;

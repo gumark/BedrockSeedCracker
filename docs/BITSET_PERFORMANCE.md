@@ -4,6 +4,10 @@ Measured on December 6, 2026, against the previously optimized production
 search at `0617cad`, using JDK 25.0.4.1, Windows, an Intel Core i3-1005G1
 (4 logical processors), and Intel UHD Graphics, driver 27.20.100.9664.
 
+The later [cleanup](CLEANUP.md) moves the previous DFS kernel to test
+resources. Current distribution checks require the bitset kernel and exclude
+both historical DFS kernels. The results below record the earlier build.
+
 The later GPU optimization packs adjacent constraint masks into ten paired
 intersection tables. With five phase-bucket bits, the GPU table is 5,242,880
 bytes instead of the experimental six-bit paired layout's 20,971,520 bytes;

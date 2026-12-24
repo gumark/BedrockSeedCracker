@@ -7,11 +7,11 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
+import static me.miran.bedrockcracker.cracker.nether.DefaultNetherCracker.ROOF_THRESHOLD;
 import static me.miran.bedrockcracker.cracker.util.CheckedRandom.*;
 
 /** Opt-in paired benchmark of bounded, identical CPU search regions. */
 public final class NetherSearchBenchmark {
-    static final long ROOF_THRESHOLD = 225179984723968L;
     private static volatile long checksum;
 
     public static void main(String[] args) {
@@ -74,8 +74,7 @@ public final class NetherSearchBenchmark {
             long hash = Mth.getSeed(x, 123, z);
             long hashXor = hash ^ MULTIPLY;
             if ((((seed ^ hashXor) * MULTIPLY + ADD) & MASK) < ROOF_THRESHOLD) continue;
-            tests.add(new AbstractNetherCracker.Test(hash, x, 123, z, (int) (ROOF_THRESHOLD >>> 24),
-                    ROOF_THRESHOLD, MASK + 1, hashXor, ADD, ROOF_THRESHOLD));
+            tests.add(new AbstractNetherCracker.Test(x, 123, z, hashXor, ADD, ROOF_THRESHOLD));
         }
         return tests.toArray(AbstractNetherCracker.Test[]::new);
     }

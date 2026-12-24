@@ -17,41 +17,53 @@ abstract class AbstractNetherCracker {
 
     public List<Long> crack() {
         List<Test> tests = loadTests();
-
         BedrockCracker.sendChatMessage("§7Checking §f" + tests.size() + " §7bedrock samples...");
+        List<Long> results = getSeedCandidates(mainTests(tests));
+        return verifyStructureSeeds(results, tests);
+    }
 
-        List<Test> mainTests = new ArrayList<>(tests);
+    public List<Long> crackStructureSeedCandidates() {
+        List<Test> tests = loadTests();
+        BedrockCracker.sendChatMessage("§7Checking §f" + tests.size() + " §7bedrock samples for early candidates...");
+        return getSeedCandidates(mainTests(tests));
+    }
 
-        mainTests.removeIf((test) -> test.y < 64);
-        mainTests = mainTests.subList(0,20);
+    private Test[] mainTests(List<Test> tests) {
+        List<Test> roofTests = new ArrayList<>(20);
+        for (Test test : tests) {
+            if (test.y >= 64) roofTests.add(test);
+            if (roofTests.size() == 20) break;
+        }
+        if (roofTests.size() < 20) {
+            throw new IllegalStateException("At least 20 Nether roof samples are required");
+        }
+        return roofTests.toArray(new Test[0]);
+    }
 
+    public List<Long> verifyStructureSeeds(List<Long> candidates) {
+        return verifyStructureSeeds(candidates, loadTests());
+    }
 
-        Test[] testArr = mainTests.toArray(new Test[0]);
-
-
-        List<Long> results = getSeedCandidates(testArr);
-
+    private List<Long> verifyStructureSeeds(List<Long> results, List<Test> tests) {
         BedrockCracker.sendChatMessage("§7Verifying §f" + results.size() + " §7candidate(s) against all bedrock samples...");
 
         List<Long> structureSeeds = new ArrayList<>();
-
-        for (long l : results) {
-            structureSeeds.addAll(Helper.bedrockSeedToStructureSeed(l,"minecraft:bedrock_roof" ));
+        for (long bedrockSeed : results) {
+            structureSeeds.addAll(Helper.bedrockSeedToStructureSeed(bedrockSeed, BedrockType.ROOF.name));
         }
 
-        structureSeeds.removeIf((l) -> {
+        structureSeeds.removeIf((structureSeed) -> {
             for (Test test : tests) {
-                long s = Helper.structureSeedToBedrockSeed(l, BedrockType.getFromY(test.y).name);
-                CheckedRandom.RandomSplitter splitter = new CheckedRandom.RandomSplitter(s);
+                long seed = Helper.structureSeedToBedrockSeed(structureSeed, BedrockType.getFromY(test.y).name);
+                CheckedRandom.RandomSplitter splitter = new CheckedRandom.RandomSplitter(seed);
 
-                if (!Helper.performCheck(test.x,test.y,test.z, splitter)) return true;
+                if (!Helper.performCheck(test.x, test.y, test.z, splitter)) return true;
             }
 
             return false;
         });
 
         BedrockCracker.sendChatMessage("§7Verification done: §f" + structureSeeds.size() + " §7structure seed(s) survived");
-
         return structureSeeds;
     }
 
@@ -81,13 +93,6 @@ abstract class AbstractNetherCracker {
     }
 
 
-    protected long[] getBounds(int y) {
-        long threshold = (long) Helper.getDesiredIntFromYHeight(y) << 24;
-        return BedrockType.getFromY(y).invert
-                ? new long[]{threshold, MASK + 1}
-                : new long[]{0, threshold};
-    }
-
     protected List<Test> loadTests() {
         List<BlockPos> netherBedrock = new ArrayList<>();
         netherBedrock.addAll(BedrockCollector.getNetherFloorBedrock());
@@ -100,20 +105,24 @@ abstract class AbstractNetherCracker {
             int y = pos.getY();
             int z = pos.getZ();
 
-            int lowerThan = Helper.getDesiredIntFromYHeight(y);
-            long[] bounds = getBounds(y);
+            long hash = Mth.getSeed(x, y, z);
+            long threshold = (long) Helper.getDesiredIntFromYHeight(y) << 24;
+            boolean invert = BedrockType.getFromY(y).invert;
+            long lowerBound = invert ? threshold : 0;
+            long upperBound = invert ? MASK + 1 : threshold;
 
             // Rotate the accepted half-open interval [lower, upper) to the top
             // of the 48-bit ring, including the LCG's +11 before comparison.
-            tests.add(new Test(Mth.getSeed(x, y, z), x, y, z, lowerThan, bounds[0], bounds[1],
-                    Mth.getSeed(x, y, z) ^ MULTIPLY, ADD - bounds[1], MASK + 1 - bounds[1] + bounds[0]));
+            // Canonical offsets let equivalent roof constraints use prepared filters.
+            tests.add(new Test(x, y, z, hash ^ MULTIPLY,
+                    (ADD - upperBound) & MASK, MASK + 1 - upperBound + lowerBound));
         }
 
         return tests;
     }
 
 
-    protected record Test(long hash,int x, int y, int z, int lowerThan, long lowerBound, long upperBound, long hashXor, long offset, long add){
+    protected record Test(int x, int y, int z, long hashXor, long offset, long add){
     }
 
 

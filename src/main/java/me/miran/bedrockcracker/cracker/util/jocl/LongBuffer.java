@@ -18,17 +18,17 @@ public class LongBuffer extends Buffer {
     private final long[] memHolder;
 
     public LongBuffer(cl_context context, int size) {
+        this(context, size, new long[size]);
+    }
+
+    private LongBuffer(cl_context context, int size, long[] storage) {
         super(context, size);
-        this.memHolder = new long[(int) size];
+        this.memHolder = storage;
     }
 
     public LongBuffer(cl_context context, long[] input) {
         super(context, Pointer.to(input), input.length);
         this.memHolder = input;
-    }
-
-    public long[] read(cl_command_queue queue) {
-        return read(queue, size);
     }
 
     /**

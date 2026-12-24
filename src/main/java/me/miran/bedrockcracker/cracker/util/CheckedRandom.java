@@ -3,8 +3,8 @@ package me.miran.bedrockcracker.cracker.util;
 import net.minecraft.util.Mth;
 
 /**
- * copy of Minecrafts CheckedRandom class (which is just the default javas Random class with some thread safety features I removed).
- * The only difference is that RandomSplitter has its seed exposed
+ * Single-threaded Java-compatible 48-bit random source.
+ * The positional splitter exposes its seed for the reversal calculations.
  */
 public class CheckedRandom {
 
@@ -15,11 +15,6 @@ public class CheckedRandom {
     private long seed;
 
     public CheckedRandom(long seed) {
-        this.setSeed(seed);
-    }
-
-
-    public void setSeed(long seed) {
         this.seed = (seed ^ MULTIPLY) & MASK;
     }
 

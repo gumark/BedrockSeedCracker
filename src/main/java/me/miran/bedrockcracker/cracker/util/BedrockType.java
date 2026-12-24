@@ -7,7 +7,6 @@ public enum BedrockType {
 
 
     public final String name;
-    public final int hash;
     public final int startY;
     public final int endY;
     public final boolean invert;
@@ -15,7 +14,6 @@ public enum BedrockType {
 
     BedrockType(String name, int startY, int endY, boolean invert) {
         this.name = name;
-        this.hash = name.hashCode();
         this.startY = startY;
         this.endY = endY;
         this.invert = invert;

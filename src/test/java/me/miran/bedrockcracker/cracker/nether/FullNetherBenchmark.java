@@ -17,18 +17,18 @@ public final class FullNetherBenchmark {
     public static void main(String[] args) throws Exception {
         long seed = (12345L << 12) | 1234;
         var tests = NetherSearchBenchmark.roofTests(seed);
-        try (var gpu = new GpuRoofSearchTest.GpuFixture(); var client = new ClientFixture()) {
-            cl_kernel baseline = clCreateKernel(gpu.program, "crack", null);
+        try (var gpu = new OpenClTestSupport.Fixture(OpenClTestSupport.requireGpu(), false);
+             var client = new ClientFixture()) {
+            cl_kernel baseline = gpu.kernel(OpenClTestSupport.resource("/assets/bedrockcracker/cracking.cl"), "crack");
+            cl_kernel roofKernel = gpu.kernel(OpenClTestSupport.resource("/assets/bedrockcracker/roof-filter.cl"), "filter_roots");
             long[] hashes = Arrays.stream(tests).mapToLong(AbstractNetherCracker.Test::hashXor).toArray();
             List<Long> expected = new ArrayList<>();
-            LongBuffer hashBuffer = new LongBuffer(gpu.context, hashes);
-            LongBuffer output = new LongBuffer(gpu.context, 1 << 20);
-            IntBuffer count = new IntBuffer(gpu.context, 1);
-            try {
+            try (var hashBuffer = new LongBuffer(gpu.context, hashes);
+                 var output = new LongBuffer(gpu.context, 1 << 20);
+                 var count = new IntBuffer(gpu.context, 1)) {
                 long started = System.nanoTime();
                 for (int batch = 0; batch < 64; batch++) {
-                    LongBuffer partition = new LongBuffer(gpu.context, new long[]{batch});
-                    try {
+                    try (var partition = new LongBuffer(gpu.context, new long[]{batch})) {
                         count.write(gpu.queue, new int[]{0});
                         partition.passAsArg(baseline, 0);
                         hashBuffer.passAsArg(baseline, 1);
@@ -42,23 +42,16 @@ public final class FullNetherBenchmark {
                         if (size < 0 || size > (1 << 20)) throw new AssertionError("Reference output overflow: " + size);
                         long[] values = output.read(gpu.queue, size);
                         for (int i = 0; i < size; i++) expected.add(values[i]);
-                    } finally {
-                        partition.release();
                     }
                 }
                 report("gpu_dfs", started, expected);
-            } finally {
-                count.release();
-                output.release();
-                hashBuffer.release();
-                clReleaseKernel(baseline);
             }
             expected.sort(Long::compare);
             if (!expected.contains(seed)) throw new AssertionError("Reference lost known seed");
             long started = System.nanoTime();
             var filter = RoofBitsetFilter.prepareGpu(tests);
             List<Long> actual = new ArrayList<>();
-            try (var search = new GpuRoofSearch(gpu.context, gpu.queue, gpu.kernel, tests, filter, 1 << 16)) {
+            try (var search = new GpuRoofSearch(gpu.context, gpu.queue, roofKernel, tests, filter, 1 << 16)) {
                 for (int batch = 0; batch < 64; batch++) {
                     actual.addAll(search.searchBatch((long) batch << 30, (long) (batch + 1) << 30));
                 }

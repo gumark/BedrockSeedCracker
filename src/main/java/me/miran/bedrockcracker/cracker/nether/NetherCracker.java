@@ -20,11 +20,19 @@ public class NetherCracker {
     }
 
 
-    public static List<Long> crack() {
+    public static synchronized List<Long> crackStructureSeedCandidates() {
+        return implementation.crackStructureSeedCandidates();
+    }
+
+    public static synchronized List<Long> verifyStructureSeeds(List<Long> candidates) {
+        return implementation.verifyStructureSeeds(candidates);
+    }
+
+    public static synchronized List<Long> crack() {
         return implementation.crack();
     }
 
-    public static boolean fallback() {
+    public static synchronized boolean fallback() {
         if (gpuAvailable) {
             gpuAvailable = false;
             createImplementation();

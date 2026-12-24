@@ -7,5 +7,5 @@
 
 A relatively small Fabric mod that finds the **seed of the world you are playing in** by analyzing bedrock patterns. fast and works on multiplayer lmao
 
-![alt text](https://github.com/gumark/BedrockSeedCracker/blob/master/javaw_U0PmTTwcBZ.png?raw=true)
+![BedrockCracker displaying a cracked world seed in Minecraft chat](docs/images/seed-result.png)
 

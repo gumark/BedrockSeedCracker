@@ -11,7 +11,7 @@ import static org.jocl.CL.*;
  * @see IntBuffer
  * @see LongBuffer
  */
-public abstract class Buffer {
+public abstract class Buffer implements AutoCloseable {
 
     protected final cl_mem memPointer;
     protected final int size;
@@ -33,6 +33,11 @@ public abstract class Buffer {
 
     public void release() {
         clReleaseMemObject(memPointer);
+    }
+
+    @Override
+    public void close() {
+        release();
     }
 
     protected abstract int getTypeSize();

@@ -37,8 +37,8 @@ class RoofBitsetFilterTest {
     void rejectsUnalignedRangesAndUnsupportedConstraints() {
         var tests = NetherSearchBenchmark.roofTests(42);
         var filter = new RoofBitsetFilter(tests, 6);
-        assertThrows(IllegalStateException.class, filter::packedPairTables);
         var cracker = new DefaultNetherCracker();
+        assertThrows(IllegalStateException.class, filter::packedPairTables);
         assertThrows(IllegalArgumentException.class, () -> filter.search(1, 4096, cracker, new ArrayList<>()));
         assertThrows(IllegalArgumentException.class, () -> filter.search(4096, 0, cracker, new ArrayList<>()));
         assertThrows(IllegalArgumentException.class, () -> new RoofBitsetFilter(tests, 0));
@@ -46,23 +46,22 @@ class RoofBitsetFilterTest {
                 () -> new RoofBitsetFilter(new AbstractNetherCracker.Test[0], 6));
         assertNull(RoofBitsetFilter.prepare(new AbstractNetherCracker.Test[0]));
         var sample = tests[0];
-        tests[0] = new AbstractNetherCracker.Test(sample.hash(), sample.x(), 124, sample.z(),
-                sample.lowerThan(), sample.lowerBound(), sample.upperBound(), sample.hashXor(), sample.offset(), sample.add());
+        tests[0] = new AbstractNetherCracker.Test(sample.x(), 124, sample.z(),
+                sample.hashXor(), sample.offset(), sample.add());
         assertNull(RoofBitsetFilter.prepare(tests));
     }
 
     @Test
     void preservesThresholdAndWraparoundCasesAgainstBruteForce() {
         long inverse = SeedTestSupport.inverseMultiplier48();
-        long threshold = NetherSearchBenchmark.ROOF_THRESHOLD;
+        long threshold = DefaultNetherCracker.ROOF_THRESHOLD;
         var cracker = new DefaultNetherCracker();
         for (long seed : new long[]{0, 1L << 47, MASK, 0x123456789abcL}) {
             for (long state : new long[]{0, threshold - 1, threshold, MASK}) {
                 var tests = NetherSearchBenchmark.roofTests(seed);
                 var sample = tests[0];
                 long hashXor = seed ^ (((state - ADD) * inverse) & MASK);
-                tests[0] = new AbstractNetherCracker.Test(hashXor ^ MULTIPLY, sample.x(), 123, sample.z(),
-                        sample.lowerThan(), threshold, MASK + 1, hashXor, ADD, threshold);
+                tests[0] = new AbstractNetherCracker.Test(sample.x(), 123, sample.z(), hashXor, ADD, threshold);
                 long root = seed & ~4095L;
                 List<Long> expected = new ArrayList<>();
                 seedLoop:

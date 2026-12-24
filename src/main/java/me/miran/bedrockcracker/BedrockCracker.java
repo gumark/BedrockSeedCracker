@@ -21,6 +21,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class BedrockCracker implements ModInitializer {
@@ -34,6 +36,10 @@ public class BedrockCracker implements ModInitializer {
 
     private static final BedrockCrackerSettings settings = new BedrockCrackerSettings();
     private static final AtomicBoolean cracking = new AtomicBoolean();
+    private static volatile CompletableFuture<StructureSearch> earlyStructureSearch;
+
+    private record StructureSearch(List<Long> structureSeeds, long startTime, long generation) {
+    }
 
 
     @Override
@@ -97,7 +103,37 @@ public class BedrockCracker implements ModInitializer {
         }
     }
 
+    public static void startEarlyNetherCrack(long generation) {
+        synchronized (BedrockCracker.class) {
+            if (earlyStructureSearch != null) return;
+
+            long startTime = System.currentTimeMillis();
+            sendChatMessage("§5Roof samples reached 20; starting early Nether crack...");
+            earlyStructureSearch = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return new StructureSearch(NetherCracker.crackStructureSeedCandidates(), startTime, generation);
+                } catch (Throwable failure) {
+                    throw new CompletionException(failure);
+                }
+            }).whenComplete((result, failure) -> {
+                if (failure != null) {
+                    sendChatMessage("§cEarly Nether crack failed; it will be retried on manual start.");
+                } else {
+                    sendChatMessage("§5Early Nether crack finished in "
+                            + (System.currentTimeMillis() - result.startTime) / 1000 + "s");
+                }
+            });
+        }
+    }
+
+    public static void resetEarlyNetherCrack() {
+        synchronized (BedrockCracker.class) {
+            earlyStructureSearch = null;
+        }
+    }
+
     private static void crackWorldSeedInternal() {
+        long generation = BedrockCollector.getGeneration();
         if (!BedrockCollector.isCollected()) {
             sendChatMessage("§cYou dont have enough bedrock info!");
             sendChatMessage("§6Make sure you visited both the overworld and the nether");
@@ -110,20 +146,32 @@ public class BedrockCracker implements ModInitializer {
 
         List<Long> structureSeeds;
         try {
-            structureSeeds = NetherCracker.crack();
+            CompletableFuture<StructureSearch> earlySearch = earlyStructureSearch;
+            if (earlySearch == null) {
+                structureSeeds = NetherCracker.crack();
+            } else {
+                sendChatMessage("§7Waiting for the early Nether search...");
+                StructureSearch search = earlySearch.join();
+                if (search.generation != generation || BedrockCollector.getGeneration() != generation) return;
+                structureSeeds = NetherCracker.verifyStructureSeeds(search.structureSeeds);
+            }
         } catch (Throwable e) {
             e.printStackTrace();
             sendChatMessage("§cEncountered an error whilst trying to crack the seed!");
 
+            resetEarlyNetherCrack();
             if (NetherCracker.fallback()) {
                 sendChatMessage("§6Tried to fallback to another cracker, retrying...");
                 crackWorldSeedInternal();
             }
             return;
         }
+        if (BedrockCollector.getGeneration() != generation) return;
         sendChatMessage("§7Structure seed search finished in "+((System.currentTimeMillis() - startTime)/1000) + " seconds");
+        finishCracking(structureSeeds, startTime);
+    }
 
-
+    public static void finishCracking(List<Long> structureSeeds, long startTime) {
         if (structureSeeds.isEmpty()) {
             sendChatMessage("§4SOMETHING WE WRONG :( no structure seed was found");
             return;
