@@ -29,5 +29,5 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: seed-xray
+          name: BedrockCracker
           path: build/libs/*.jar
