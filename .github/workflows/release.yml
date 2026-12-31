@@ -44,13 +44,13 @@ jobs:
         run: |
           find build/libs -name '*-sources.jar' -delete
           jar=$(find build/libs -name '*.jar' ! -name '*-sources.jar')
-          mv "$jar" build/libs/BedrockCracker-mc${{ matrix.mc_version }}.jar
+          mv "$jar" build/libs/seed-xray-mc${{ matrix.mc_version }}.jar
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: BedrockCracker-mc${{ matrix.mc_version }}
-          path: build/libs/BedrockCracker-mc${{ matrix.mc_version }}.jar
+          name: seed-xray-mc${{ matrix.mc_version }}
+          path: build/libs/seed-xray-mc${{ matrix.mc_version }}.jar
 
   release:
     needs: build
@@ -78,6 +78,6 @@ jobs:
             note_args=(--generate-notes)
           fi
           gh release create "$GITHUB_REF_NAME" \
-            --title "BedrockCracker $GITHUB_REF_NAME for Minecraft $MC_VERSIONS" \
+            --title "seed-xray $GITHUB_REF_NAME for Minecraft $MC_VERSIONS" \
             "${note_args[@]}" \
-            dist/BedrockCracker-mc*.jar
+            dist/seed-xray-mc*.jar
