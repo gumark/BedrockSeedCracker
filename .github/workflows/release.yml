@@ -8,7 +8,7 @@ permissions:
   contents: write
 
 env:
-  MC_VERSIONS: "26.3, 26.2, 26.1.2"
+  MC_VERSIONS: "26.4, 26.4.1"
 
 jobs:
   build:
@@ -17,12 +17,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - mc_version: "26.3"
-            fabric_version: "0.161.0+26.3"
-          - mc_version: "26.2"
-            fabric_version: "0.161.0+26.2"
-          - mc_version: "26.1.2"
-            fabric_version: "0.155.3+26.1.2"
+          - mc_version: "26.4"
+            fabric_version: "0.169.4+26.4"
+          - mc_version: "26.4.1"
+            fabric_version: "0.170.1+26.4.1"
 
     steps:
       - name: Checkout
@@ -81,3 +79,77 @@ jobs:
             --title "Bedrock Seedcracker $GITHUB_REF_NAME for Minecraft $MC_VERSIONS" \
             "${note_args[@]}" \
             dist/Bedrock-Seedcracker-mc*.jar
+
+  curseforge:
+    name: CurseForge ${{ matrix.mc_version }}
+    needs: release
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mc_version: "26.4"
+            # CurseForge game version IDs: Minecraft 26.4, Fabric, Java 25, Client
+            game_versions: [ 17552, 7499, 14454, 9638 ]
+          - mc_version: "26.4.1"
+            # CurseForge game version IDs: Minecraft 26.4.1, Fabric, Java 25, Client
+            game_versions: [ 17636, 7499, 14454, 9638 ]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download built jar
+        uses: actions/download-artifact@v7
+        with:
+          name: Bedrock Seedcracker-mc${{ matrix.mc_version }}
+          path: dist
+
+      - name: Upload to CurseForge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CURSEFORGE_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
+          MC_VERSION: ${{ matrix.mc_version }}
+          GAME_VERSIONS: ${{ toJSON(matrix.game_versions) }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CURSEFORGE_API_TOKEN" ]; then
+            echo "::error::CURSEFORGE_API_TOKEN secret is not set"
+            exit 1
+          fi
+          jar="dist/Bedrock-Seedcracker-mc${MC_VERSION}.jar"
+          changelog="$RUNNER_TEMP/changelog.md"
+          notes="docs/releases/${GITHUB_REF_NAME}.md"
+          if [ -s "$notes" ]; then
+            cp "$notes" "$changelog"
+          else
+            gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body -q .body > "$changelog" || true
+            if [ ! -s "$changelog" ]; then
+              printf 'Bedrock Seedcracker %s for Minecraft %s. See https://github.com/%s/releases/tag/%s\n' \
+                "$GITHUB_REF_NAME" "$MC_VERSION" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" > "$changelog"
+            fi
+          fi
+          python3 - "$changelog" "$GITHUB_REF_NAME" "$MC_VERSION" "$GAME_VERSIONS" > "$RUNNER_TEMP/cf-metadata.json" <<'PY'
+          import json
+          import sys
+
+          changelog_path, tag, mc_version, game_versions = sys.argv[1:5]
+          with open(changelog_path, encoding="utf-8") as changelog_file:
+              changelog = changelog_file.read().strip()
+          json.dump(
+              {
+                  "changelog": changelog or f"Bedrock Seedcracker {tag} for Minecraft {mc_version}",
+                  "changelogType": "markdown",
+                  "displayName": f"Bedrock Seedcracker {tag} for Minecraft {mc_version}",
+                  "releaseType": "release",
+                  "gameVersions": json.loads(game_versions),
+              },
+              sys.stdout,
+          )
+          PY
+          curl --fail-with-body --silent --show-error \
+            -H "X-Api-Token: $CURSEFORGE_API_TOKEN" \
+            -F "metadata=<${RUNNER_TEMP}/cf-metadata.json" \
+            -F "file=@${jar}" \
+            "https://minecraft.curseforge.com/api/projects/1742386/upload-file"
+          echo
