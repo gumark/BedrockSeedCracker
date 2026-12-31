@@ -8,7 +8,7 @@ permissions:
   contents: write
 
 env:
-  MC_VERSIONS: "26.4, 26.4.1"
+  MC_VERSIONS: "26.3, 26.2, 26.1.2, 26.4, 26.4.1"
 
 jobs:
   build:
@@ -17,6 +17,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - mc_version: "26.3"
+            fabric_version: "0.161.0+26.3"
+          - mc_version: "26.2"
+            fabric_version: "0.161.0+26.2"
+          - mc_version: "26.1.2"
+            fabric_version: "0.155.3+26.1.2"
           - mc_version: "26.4"
             fabric_version: "0.169.4+26.4"
           - mc_version: "26.4.1"
@@ -88,6 +94,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - mc_version: "26.3"
+            # CurseForge game version IDs: Minecraft 26.3, Fabric, Java 25, Client
+            game_versions: [ 17045, 7499, 14454, 9638 ]
+          - mc_version: "26.2"
+            # CurseForge game version IDs: Minecraft 26.2, Fabric, Java 25, Client
+            game_versions: [ 16498, 7499, 14454, 9638 ]
+          - mc_version: "26.1.2"
+            # CurseForge game version IDs: Minecraft 26.1.2, Fabric, Java 25, Client
+            game_versions: [ 16082, 7499, 14454, 9638 ]
           - mc_version: "26.4"
             # CurseForge game version IDs: Minecraft 26.4, Fabric, Java 25, Client
             game_versions: [ 17552, 7499, 14454, 9638 ]
