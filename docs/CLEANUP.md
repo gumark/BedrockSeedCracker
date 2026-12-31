@@ -83,7 +83,7 @@ search for the known seed's root, and retain that seed in bitset results.
   returned 259 candidates for their bounded domain. The roof comparison
   returned the same 45 exact candidates from DFS and bitset filtering over
   65,536 root prefixes.
-- Fresh `BedrockCracker-v0.0.8.jar` inspection confirmed that
+- Fresh `Bedrock-Seedcracker-v0.0.8.jar` inspection confirmed that
   `assets/bedrockcracker/roof-filter.cl` is its only OpenCL source. JOCL classes
   and the Windows native library remain in the nested dependency; mixin
   configuration, historical kernels, and benchmark/test helpers are absent.

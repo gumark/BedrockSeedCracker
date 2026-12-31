@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class BedrockCracker implements ModInitializer {
 
 
-    private static final String CHAT_PREFIX = "§8[§5§oBedrockCracker§8]§r ";
+    private static final String CHAT_PREFIX = "§8[§5§oBedrock Seedcracker§8]§r ";
 
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss");
 

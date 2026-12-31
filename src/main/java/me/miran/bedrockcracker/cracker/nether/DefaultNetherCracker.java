@@ -68,7 +68,7 @@ class DefaultNetherCracker extends AbstractNetherCracker{
                 } finally {
                     latch.countDown();
                 }
-            }, "BedrockCracker-CPU-" + t);
+            }, "Bedrock Seedcracker-CPU-" + t);
             workers[t].start();
 
         }

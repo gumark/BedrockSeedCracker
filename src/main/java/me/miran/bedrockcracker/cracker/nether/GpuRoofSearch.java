@@ -51,7 +51,7 @@ final class GpuRoofSearch implements AutoCloseable {
         this.capacity = capacity;
         try {
             verifierPool = Executors.newFixedThreadPool(verifierParallelism, task -> {
-                Thread thread = new Thread(task, "BedrockCracker-GPU-verify");
+                Thread thread = new Thread(task, "Bedrock Seedcracker-GPU-verify");
                 thread.setDaemon(true);
                 return thread;
             });

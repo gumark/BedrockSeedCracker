@@ -242,7 +242,7 @@ production kernels and exclude benchmark/reference resources.
 That earlier build passed `test check build --rerun-tasks` with **32 test
 invocations, zero failures, zero errors, and zero skips**, including actual
 Intel GPU execution. The distribution was rebuilt as
-`build/libs/BedrockCracker-v0.0.7.jar`. Existing Gradle deprecation,
+`build/libs/Bedrock-Seedcracker-v0.0.7.jar`. Existing Gradle deprecation,
 native-access, deprecated-API, and test-fixture `Unsafe` warnings remain.
 
 CPU and GPU gains are alternatives and must not be multiplied together.

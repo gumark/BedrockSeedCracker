@@ -6,7 +6,7 @@ committed here.
 
 ## What this project is
 
-BedrockCracker is a Fabric client mod that recovers the seed of a Minecraft
+Bedrock Seedcracker is a Fabric client mod that recovers the seed of a Minecraft
 Bedrock world by analysing bedrock patterns. It runs an overworld search and a
 Nether search, using CPU workers and an optional OpenCL GPU path.
 

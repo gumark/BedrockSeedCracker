@@ -6,7 +6,7 @@ public interface BedrockCrackerController {
 
 
     /**
-     * execute exactly once, has the chance to change settings of the BedrockCracker mod on its startup
+     * execute exactly once, has the chance to change settings of the Bedrock Seedcracker mod on its startup
      */
     default void setup(BedrockCrackerSettings settings) {
     }

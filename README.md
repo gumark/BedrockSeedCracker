@@ -1,4 +1,4 @@
-# BedrockCracker (gumark fork)
+# Bedrock Seedcracker (gumark fork)
 
 > An updated fork of [MiranCZ's BedrockSeedCracker](https://github.com/MiranCZ/BedrockSeedCracker), ported to modern Minecraft and tuned for speed.
 
@@ -7,5 +7,5 @@
 
 A relatively small Fabric mod that finds the **seed of the world you are playing in** by analyzing bedrock patterns. fast and works on multiplayer lmao
 
-![BedrockCracker displaying a cracked world seed in Minecraft chat](docs/images/seed-result.png)
+![Bedrock Seedcracker displaying a cracked world seed in Minecraft chat](docs/images/seed-result.png)
 
